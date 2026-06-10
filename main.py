@@ -2,13 +2,18 @@ from __future__ import annotations
 
 import argparse
 import math
-import sys
+import os
 import time
 from datetime import datetime
 from pathlib import Path
 from typing import Any, TextIO
 
+# Reduce CUDA allocator fragmentation (recommended by PyTorch for <8 GB GPUs).
+os.environ.setdefault("PYTORCH_CUDA_ALLOC_CONF", "expandable_segments:True")
+
 import torch
+from torch import autocast
+from torch.amp import GradScaler
 from torch.utils.data import DataLoader
 
 from mtcnet.data import (
@@ -75,6 +80,8 @@ def _model_config_from_args(args: argparse.Namespace, vocab_size: int) -> MTCNet
         dim_feedforward=args.dim_feedforward,
         dropout=args.dropout,
         temporal_kernel=args.temporal_kernel,
+        gradient_checkpointing=getattr(args, "gradient_checkpointing", False),
+        max_cfmr_positions=getattr(args, "max_cfmr_positions", 1024),
     )
 
 
@@ -143,7 +150,7 @@ def _lr_for_epoch(args: argparse.Namespace, epoch: int) -> float:
     return args.min_lr + 0.5 * (args.lr - args.min_lr) * (1.0 + math.cos(math.pi * progress))
 
 
-def run_train(args: argparse.Namespace) -> None:
+def run_train(args: argparse.Namespace) -> None:  # noqa: C901
     log = Logger(getattr(args, "log_file", None))
     device = _device(args.device)
 
@@ -171,6 +178,19 @@ def run_train(args: argparse.Namespace) -> None:
     log.info(f"Parameters   : {num_params:,}")
     log.separator()
 
+    # ── Resume (model weights only — keeps VRAM low) ───────────────────────
+    start_epoch = 1
+    best_loss = float("inf")
+    resume_path = getattr(args, "resume", None)
+    if resume_path:
+        log.info(f"Resuming from: {resume_path}")
+        ckpt = torch.load(resume_path, map_location=device)
+        model.load_state_dict(ckpt["model"])
+        start_epoch = ckpt.get("epoch", 0) + 1
+        best_loss = ckpt.get("loss", float("inf"))
+        log.info(f"Continuing from epoch {start_epoch}  (best loss so far: {best_loss:.4f})")
+    log.separator()
+
     dataset = SignVideoDataset(
         args.manifest,
         vocabulary,
@@ -195,10 +215,17 @@ def run_train(args: argparse.Namespace) -> None:
     save_dir = Path(args.save_dir)
     save_dir.mkdir(parents=True, exist_ok=True)
 
-    best_loss = float("inf")
+    use_amp = getattr(args, "amp", False) and device.type == "cuda"
+    scaler = GradScaler(device="cuda", enabled=use_amp)
+    if use_amp:
+        log.info("AMP          : enabled (float16 forward passes)")
+    if getattr(args, "gradient_checkpointing", False):
+        log.info("Grad ckpt    : enabled (recompute activations to save VRAM)")
+    log.separator()
+
     train_start = time.time()
 
-    for epoch in range(1, args.epochs + 1):
+    for epoch in range(start_epoch, args.epochs + 1):
         epoch_start = time.time()
         lr = _lr_for_epoch(args, epoch)
         for group in optimizer.param_groups:
@@ -209,6 +236,11 @@ def run_train(args: argparse.Namespace) -> None:
         running_align = 0.0
         seen = 0
 
+        if device.type == "cuda":
+            torch.cuda.empty_cache()
+
+        log.info(f"[EPOCH {epoch:03d}/{args.epochs}] lr={lr:.2e}")
+
         for batch_index, batch in enumerate(loader, start=1):
             videos = batch["videos"].to(device, non_blocking=True)
             video_lengths = batch["video_lengths"].to(device, non_blocking=True)
@@ -216,10 +248,21 @@ def run_train(args: argparse.Namespace) -> None:
             target_lengths = batch["target_lengths"].to(device, non_blocking=True)
 
             optimizer.zero_grad(set_to_none=True)
-            loss, loss_parts = model.mtc_loss(videos, video_lengths, targets, target_lengths)
-            loss.backward()
-            torch.nn.utils.clip_grad_norm_(model.parameters(), args.grad_clip)
-            optimizer.step()
+            try:
+                with autocast(device_type=device.type, enabled=use_amp):
+                    loss, loss_parts = model.mtc_loss(videos, video_lengths, targets, target_lengths)
+                scaler.scale(loss).backward()
+                scaler.unscale_(optimizer)
+                torch.nn.utils.clip_grad_norm_(model.parameters(), args.grad_clip)
+                scaler.step(optimizer)
+                scaler.update()
+            except torch.cuda.OutOfMemoryError:
+                log.info(f"  [OOM] step {batch_index:05d} — skipping batch and clearing cache")
+                optimizer.zero_grad(set_to_none=True)
+                if device.type == "cuda":
+                    torch.cuda.empty_cache()
+                del videos, video_lengths, targets, target_lengths
+                continue
 
             batch_size = videos.shape[0]
             running_loss += loss.item() * batch_size
@@ -227,18 +270,27 @@ def run_train(args: argparse.Namespace) -> None:
             running_align += loss_parts["visual_alignment"].item() * batch_size
             seen += batch_size
 
+            # Free tensors promptly so the CUDA allocator can reuse the memory
+            del videos, video_lengths, targets, target_lengths, loss, loss_parts
+
+            # Periodically flush the CUDA cache to prevent reserved-but-free
+            # memory from accumulating past the physical VRAM limit on small GPUs.
+            if device.type == "cuda" and batch_index % args.cache_clear_every == 0:
+                torch.cuda.empty_cache()
+
             if batch_index % args.log_every == 0:
                 avg_loss = running_loss / max(1, seen)
                 avg_enc = running_enc / max(1, seen)
                 avg_align = running_align / max(1, seen)
+                elapsed_ep = time.time() - epoch_start
+                spd = seen / max(1e-6, elapsed_ep)
                 gpu_str = _gpu_mem_str(device)
                 log.info(
-                    f"epoch {epoch:03d}/{args.epochs} "
-                    f"step {batch_index:05d}/{len(loader)} "
-                    f"lr {lr:.2e} "
+                    f"  step {batch_index:05d}/{len(loader)} "
                     f"loss {avg_loss:.4f} "
                     f"enc {avg_enc:.4f} "
-                    f"align {avg_align:.4f}"
+                    f"align {avg_align:.4f} "
+                    f"spd {spd:.2f} samp/s"
                     f"{gpu_str}"
                 )
 
@@ -362,7 +414,18 @@ def build_parser() -> argparse.ArgumentParser:
     train.add_argument("--grad-clip", type=float, default=5.0)
     train.add_argument("--save-dir", default="checkpoints")
     train.add_argument("--log-every", type=int, default=10)
-    train.add_argument("--log-file", default="logs/train.log", help="path to write training log (default: logs/train.log)")
+    train.add_argument("--cache-clear-every", type=int, default=50,
+                       help="flush CUDA memory cache every N steps to prevent VRAM fragmentation (default: 50)")
+    train.add_argument("--log-file", default="logs/train.log",
+                       help="path to write training log (default: logs/train.log)")
+    train.add_argument("--resume", default=None, metavar="CHECKPOINT",
+                       help="path to a checkpoint (.pt) to resume training from (loads model weights only)")
+    train.add_argument("--amp", action="store_true",
+                       help="enable automatic mixed precision (float16 forward passes, saves ~40%% VRAM)")
+    train.add_argument("--gradient-checkpointing", action="store_true",
+                       help="recompute activations during backward to save VRAM at the cost of ~20%% extra compute")
+    train.add_argument("--max-cfmr-positions", type=int, default=1024,
+                       help="max spatial positions for CFMR attention (lower = less VRAM, default 1024)")
     train.set_defaults(func=run_train)
 
     infer = subparsers.add_parser("infer", help="run CTC decoding on a video or frame folder")

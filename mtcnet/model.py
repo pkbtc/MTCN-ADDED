@@ -22,6 +22,7 @@ from typing import Iterable
 import torch
 from torch import nn
 import torch.nn.functional as F
+from torch.utils.checkpoint import checkpoint as grad_checkpoint
 from torchvision.models import resnet18
 
 
@@ -45,6 +46,7 @@ class MTCNetConfig:
     tcar_layers: tuple[str, ...] = ("layer2", "layer3")
     max_cfmr_positions: int = 1024
     max_tcar_kernel: int = 15
+    gradient_checkpointing: bool = False
 
     def to_dict(self) -> dict[str, object]:
         return asdict(self)
@@ -341,6 +343,7 @@ class MTCFeatureExtractor(nn.Module):
         self.layer2 = backbone.layer2
         self.layer3 = backbone.layer3
         self.layer4 = backbone.layer4
+        self.use_checkpoint = config.gradient_checkpointing
 
         stage_channels = {
             "layer1": 64,
@@ -379,7 +382,18 @@ class MTCFeatureExtractor(nn.Module):
         batch: int,
         time_steps: int,
     ) -> torch.Tensor:
-        x = layer(x)
+        if self.use_checkpoint and self.training:
+            # Checkpoint each sub-module (BasicBlock) individually so that
+            # only one block's intermediates need to be held in VRAM at a
+            # time during the recompute phase of the backward pass.
+            children = list(layer.children())
+            if children:
+                for child in children:
+                    x = grad_checkpoint(child, x, use_reentrant=False)
+            else:
+                x = grad_checkpoint(layer, x, use_reentrant=False)
+        else:
+            x = layer(x)
         if name not in self.cfmr and name not in self.tcar:
             return x
         video_features = self._to_video_layout(x, batch, time_steps)
@@ -499,13 +513,18 @@ class MTCNet(nn.Module):
         targets: torch.Tensor,
         target_lengths: torch.Tensor,
         visual_encoding_weight: float = 1.0,
-        visual_alignment_weight: float = 25.0,
+        visual_alignment_weight: float = 5.0,
     ) -> tuple[torch.Tensor, dict[str, torch.Tensor]]:
         """Paper-style weighted CTC objective.
 
         The paper cites VAC losses without re-deriving them. Here the visual
         encoding term is implemented with an auxiliary CTC head before the
         Transformer, and the visual alignment term is the final CTC objective.
+
+        Weight choice: alignment_weight=5.0 gives a roughly balanced
+        contribution from both terms (enc ~5, align ~5 early in training),
+        avoiding the gradient explosion caused by the paper's original
+        weight=25 which made alignment dominate 96% of the total loss.
         """
 
         alignment_logits, output_lengths, encoding_logits = self(video, lengths, return_aux=True)

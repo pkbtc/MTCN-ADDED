@@ -73,9 +73,26 @@ def _read_video(path: Path) -> list[np.ndarray]:
     return frames
 
 
+def _load_npy_array(path: Path) -> np.ndarray:
+    """Load a pre-saved [N, H, W, 3] uint8 numpy array."""
+    return np.load(str(path))
+
+
+def _load_npy(path: Path) -> list[np.ndarray]:
+    """Load a pre-saved [N, H, W, 3] uint8 numpy array as a list of frames."""
+    arr = _load_npy_array(path)
+    return [arr[i] for i in range(arr.shape[0])]
+
+
 def load_frames(path: str | Path, max_frames: int | None = None) -> list[np.ndarray]:
     path = Path(path)
-    if path.is_dir():
+    # Check for preprocessed .npy companion file first (much faster)
+    npy_path = path.with_suffix(".npy")
+    if npy_path.is_file():
+        frames = _load_npy(npy_path)
+    elif path.suffix.lower() == ".npy" and path.is_file():
+        frames = _load_npy(path)
+    elif path.is_dir():
         frames = [_read_image(image_path) for image_path in _sorted_image_paths(path)]
         if not frames:
             raise ValueError(f"directory contains no supported images: {path}")
@@ -92,12 +109,100 @@ def load_frames(path: str | Path, max_frames: int | None = None) -> list[np.ndar
     return frames
 
 
+def load_frames_fast(path: str | Path, max_frames: int | None = None) -> np.ndarray:
+    """Load frames and return as a single [N, H, W, 3] numpy array for fast batch processing."""
+    path = Path(path)
+    npy_path = path.with_suffix(".npy")
+    if npy_path.is_file():
+        arr = _load_npy_array(npy_path)
+    elif path.suffix.lower() == ".npy" and path.is_file():
+        arr = _load_npy_array(path)
+    else:
+        # Fallback to list-based loading
+        frames = load_frames(path, max_frames=max_frames)
+        return np.stack(frames, axis=0)
+
+    if max_frames is not None and arr.shape[0] > max_frames:
+        indices = np.linspace(0, arr.shape[0] - 1, max_frames).round().astype(int)
+        arr = arr[indices]
+    return arr
+
+
 def _temporal_scale(frames: list[np.ndarray], scale: float) -> list[np.ndarray]:
     if len(frames) <= 1:
         return frames
     new_length = max(1, int(round(len(frames) * scale)))
     indices = np.linspace(0, len(frames) - 1, new_length).round().astype(int)
     return [frames[index] for index in indices]
+
+
+def _temporal_scale_array(arr: np.ndarray, scale: float) -> np.ndarray:
+    """Temporal scaling on a [N, H, W, 3] array."""
+    if arr.shape[0] <= 1:
+        return arr
+    new_length = max(1, int(round(arr.shape[0] * scale)))
+    indices = np.linspace(0, arr.shape[0] - 1, new_length).round().astype(int)
+    return arr[indices]
+
+
+def preprocess_frames_fast(
+    arr: np.ndarray,
+    *,
+    train: bool = False,
+    resize_size: int = 256,
+    crop_size: int = 224,
+    horizontal_flip_p: float = 0.5,
+    temporal_scale_p: float = 0.2,
+) -> torch.Tensor:
+    """Vectorized resize/crop/normalize on [N, H, W, 3] array → [T, 3, crop_size, crop_size]."""
+
+    if train and random.random() < temporal_scale_p:
+        arr = _temporal_scale_array(arr, random.uniform(0.8, 1.2))
+
+    height, width = arr.shape[1], arr.shape[2]
+
+    # Skip resize if already the right size
+    if height == crop_size and width == crop_size and resize_size == crop_size:
+        # Already perfect size — skip resize and crop entirely
+        resized = arr
+        top, left = 0, 0
+    else:
+        # Resize each frame (unavoidable per-frame due to cv2)
+        if height < width:
+            new_height = resize_size
+            new_width = int(round(width * resize_size / height))
+        else:
+            new_width = resize_size
+            new_height = int(round(height * resize_size / width))
+
+        if (new_height, new_width) != (height, width):
+            resized = np.stack(
+                [cv2.resize(arr[i], (new_width, new_height), interpolation=cv2.INTER_LINEAR)
+                 for i in range(arr.shape[0])],
+                axis=0,
+            )
+        else:
+            resized = arr
+
+        height, width = resized.shape[1], resized.shape[2]
+        if train:
+            top = random.randint(0, max(0, height - crop_size))
+            left = random.randint(0, max(0, width - crop_size))
+        else:
+            top = max(0, (height - crop_size) // 2)
+            left = max(0, (width - crop_size) // 2)
+
+    # Vectorized crop
+    cropped = resized[:, top:top + crop_size, left:left + crop_size]
+
+    # Flip
+    if train and random.random() < horizontal_flip_p:
+        cropped = np.ascontiguousarray(cropped[:, :, ::-1])
+
+    # Vectorized tensor conversion: [N, H, W, 3] -> [N, 3, H, W] float32 normalized
+    tensor = torch.from_numpy(cropped.copy()).permute(0, 3, 1, 2).float().div_(255.0)
+    tensor.sub_(IMAGENET_MEAN.unsqueeze(0)).div_(IMAGENET_STD.unsqueeze(0))
+    return tensor
 
 
 def preprocess_frames(
@@ -189,9 +294,10 @@ class SignVideoDataset(Dataset[dict[str, Any]]):
         max_frames: int | None = None,
         resize_size: int = 256,
         crop_size: int = 224,
+        filter_oov: bool = False,
     ) -> None:
         self.manifest = Path(manifest)
-        self.rows = _read_manifest(self.manifest)
+        all_rows = _read_manifest(self.manifest)
         self.vocabulary = vocabulary
         self.token_to_id = token_to_id_map(vocabulary)
         self.train = train
@@ -199,6 +305,23 @@ class SignVideoDataset(Dataset[dict[str, Any]]):
         self.max_frames = max_frames
         self.resize_size = resize_size
         self.crop_size = crop_size
+        self.skipped_oov: int = 0
+
+        if filter_oov:
+            kept: list[dict] = []
+            for row in all_rows:
+                label = self._pick(row, ("gloss", "glosses", "label", "text"))
+                if label is None:
+                    kept.append(row)
+                    continue
+                tokens = label.strip().split()
+                if all(t in self.token_to_id for t in tokens):
+                    kept.append(row)
+                else:
+                    self.skipped_oov += 1
+            self.rows = kept
+        else:
+            self.rows = all_rows
 
     def __len__(self) -> int:
         return len(self.rows)
@@ -221,13 +344,25 @@ class SignVideoDataset(Dataset[dict[str, Any]]):
         media_path = Path(media)
         if not media_path.is_absolute():
             media_path = self.root / media_path
-        frames = load_frames(media_path, max_frames=self.max_frames)
-        video = preprocess_frames(
-            frames,
-            train=self.train,
-            resize_size=self.resize_size,
-            crop_size=self.crop_size,
-        )
+
+        # Use fast vectorized path for .npy files
+        npy_path = media_path.with_suffix(".npy")
+        if media_path.suffix.lower() == ".npy" or npy_path.is_file():
+            arr = load_frames_fast(media_path, max_frames=self.max_frames)
+            video = preprocess_frames_fast(
+                arr,
+                train=self.train,
+                resize_size=self.resize_size,
+                crop_size=self.crop_size,
+            )
+        else:
+            frames = load_frames(media_path, max_frames=self.max_frames)
+            video = preprocess_frames(
+                frames,
+                train=self.train,
+                resize_size=self.resize_size,
+                crop_size=self.crop_size,
+            )
         glosses = label.strip().split()
         try:
             target = torch.tensor([self.token_to_id[token] for token in glosses], dtype=torch.long)

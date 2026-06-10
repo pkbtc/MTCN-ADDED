@@ -1,0 +1,51 @@
+[2026-06-08 01:17:08] Log file : D:\dataset\mtcnet\logs\eval_wer.log
+[2026-06-08 01:17:08] ========================================================================
+[2026-06-08 01:17:08] MTCNet WER Evaluation
+[2026-06-08 01:17:08] ========================================================================
+[2026-06-08 01:17:08] Device     : cuda
+[2026-06-08 01:17:08] GPU        : NVIDIA GeForce RTX 3050 Laptop GPU
+[2026-06-08 01:17:08] Manifest   : d:\dataset\mtcnet\data\test.csv
+[2026-06-08 01:17:08] Root       : d:\dataset
+[2026-06-08 01:17:08] Vocab      : d:\dataset\mtcnet\data\vocab.txt
+[2026-06-08 01:17:08] Ckpt dir   : d:\dataset\mtcnet\checkpoints
+[2026-06-08 01:17:08] Epochs     : 1 - 80
+[2026-06-08 01:17:08] Batch size : 2
+[2026-06-08 01:17:08] Beam width : 3
+[2026-06-08 01:17:08] Resize/Crop: 128 / 112
+[2026-06-08 01:17:08] Output CSV : d:\dataset\mtcnet\logs\wer_history.csv
+[2026-06-08 01:17:08] ------------------------------------------------------------------------
+[2026-06-08 01:17:08] Vocab size : 833
+[2026-06-08 01:17:08] [WARNING] Skipped 82/629 samples with out-of-vocabulary glosses.
+[2026-06-08 01:17:08] Eval set   : 547 samples
+[2026-06-08 01:17:08] ------------------------------------------------------------------------
+[2026-06-08 01:17:08] -----------------------------------------------------------------------
+[2026-06-08 01:17:08]  Epoch    WER (%)     Sub     Del     Ins   Errors  Ref words  Time (s)
+[2026-06-08 01:17:08] -----------------------------------------------------------------------
+[2026-06-08 01:17:08]   Epoch 001 | mtcnet_epoch_001.pt | starting ...
+[2026-06-08 01:17:16]     batch   10 | sample   20/547  running WER   91.40%  3.30 samp/s
+[2026-06-08 01:17:20]     batch   20 | sample   40/547  running WER   91.11%  3.97 samp/s
+[2026-06-08 01:17:24]     batch   30 | sample   60/547  running WER   90.26%  4.21 samp/s
+[2026-06-08 01:17:28]     batch   40 | sample   80/547  running WER   90.53%  4.36 samp/s
+[2026-06-08 01:17:31]     batch   50 | sample  100/547  running WER   90.63%  4.61 samp/s
+[2026-06-08 01:17:36]     batch   60 | sample  120/547  running WER   91.12%  4.54 samp/s
+[2026-06-08 01:17:40]     batch   70 | sample  140/547  running WER   90.82%  4.61 samp/s
+[2026-06-08 01:17:44]     batch   80 | sample  160/547  running WER   90.64%  4.70 samp/s
+[2026-06-08 01:17:48]     batch   90 | sample  180/547  running WER   90.65%  4.67 samp/s
+[2026-06-08 01:17:52]     batch  100 | sample  200/547  running WER   90.52%  4.76 samp/s
+[2026-06-08 01:17:56]     batch  110 | sample  220/547  running WER   90.12%  4.74 samp/s
+[2026-06-08 01:18:00]     batch  120 | sample  240/547  running WER   90.15%  4.75 samp/s
+[2026-06-08 01:18:04]     batch  130 | sample  260/547  running WER   90.11%  4.76 samp/s
+[2026-06-08 01:18:09]     batch  140 | sample  280/547  running WER   90.26%  4.74 samp/s
+[2026-06-08 01:18:12]     batch  150 | sample  300/547  running WER   90.23%  4.80 samp/s
+[2026-06-08 01:18:15]     batch  160 | sample  320/547  running WER   90.24%  4.85 samp/s
+[2026-06-08 01:18:19]     batch  170 | sample  340/547  running WER   90.27%  4.87 samp/s
+[2026-06-08 01:18:23]     batch  180 | sample  360/547  running WER   90.28%  4.89 samp/s
+[2026-06-08 01:18:28]     batch  190 | sample  380/547  running WER   90.43%  4.85 samp/s
+[2026-06-08 01:18:32]     batch  200 | sample  400/547  running WER   90.57%  4.85 samp/s
+[2026-06-08 01:18:37]     batch  210 | sample  420/547  running WER   90.63%  4.81 samp/s
+[2026-06-08 01:18:42]     batch  220 | sample  440/547  running WER   90.49%  4.74 samp/s
+[2026-06-08 01:18:47]     batch  230 | sample  460/547  running WER   90.35%  4.70 samp/s
+[2026-06-08 01:18:51]     batch  240 | sample  480/547  running WER   90.38%  4.72 samp/s
+[2026-06-08 01:18:55]     batch  250 | sample  500/547  running WER   90.28%  4.72 samp/s
+[2026-06-08 01:19:00]     batch  260 | sample  520/547  running WER   90.39%  4.72 samp/s
+[2026-06-08 01:19:04]     batch  270 | sample  540/547  running WER   90.34%  4.72 samp/s
