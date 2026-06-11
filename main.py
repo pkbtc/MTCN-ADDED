@@ -82,6 +82,9 @@ def _model_config_from_args(args: argparse.Namespace, vocab_size: int) -> MTCNet
         temporal_kernel=args.temporal_kernel,
         gradient_checkpointing=getattr(args, "gradient_checkpointing", False),
         max_cfmr_positions=getattr(args, "max_cfmr_positions", 1024),
+        num_decoder_layers=getattr(args, "num_decoder_layers", 2),
+        linguistic_ctc_weight=getattr(args, "linguistic_ctc_weight", 1.0),
+        pretrained_backbone=getattr(args, "pretrained_backbone", True),
     )
 
 
@@ -110,6 +113,7 @@ def run_smoke_test(args: argparse.Namespace) -> None:
         dropout=args.dropout,
         temporal_kernel=args.temporal_kernel,
         max_cfmr_positions=args.max_cfmr_positions,
+        pretrained_backbone=False,   # never download weights during smoke test
     )
     model = MTCNet(config).to(device)
     model.train()
@@ -135,7 +139,8 @@ def run_smoke_test(args: argparse.Namespace) -> None:
         "  loss: "
         f"{loss.item():.4f} "
         f"(encoding {loss_parts['visual_encoding'].item():.4f}, "
-        f"alignment {loss_parts['visual_alignment'].item():.4f})"
+        f"alignment {loss_parts['visual_alignment'].item():.4f}, "
+        f"linguistic {loss_parts['linguistic'].item():.4f})"
     )
     print(f"  trainable parameters: {count_parameters(model):,}")
     print(f"  decoded sample ids: {predictions[0]}")
@@ -148,6 +153,106 @@ def _lr_for_epoch(args: argparse.Namespace, epoch: int) -> float:
     cosine_epochs = max(1, args.cosine_epochs)
     progress = min(1.0, (epoch - args.warmup_epochs) / cosine_epochs)
     return args.min_lr + 0.5 * (args.lr - args.min_lr) * (1.0 + math.cos(math.pi * progress))
+
+
+def _wer_score(
+    references: list[list[str]],
+    hypotheses: list[list[str]],
+) -> float:
+    """Corpus-level WER (%) via Levenshtein edit distance."""
+    total_S = total_D = total_I = total_N = 0
+    for ref, hyp in zip(references, hypotheses):
+        n, m = len(ref), len(hyp)
+        # Dynamic programming on (substitutions, deletions, insertions)
+        dp = [[(0, i, 0)] if i > 0 else [(0, 0, 0)] for i in range(m + 1)]
+        dp = [[(0, i, 0) for i in range(m + 1)]]
+        dp[0][0] = (0, 0, 0)
+        for i in range(1, n + 1):
+            row = [(0, i, 0)] + [(10**9, 10**9, 10**9)] * m
+            for j in range(1, m + 1):
+                s, d, ins = dp[i - 1][j - 1]
+                sub = (s, d, ins) if ref[i - 1] == hyp[j - 1] else (s + 1, d, ins)
+                s2, d2, i2 = dp[i - 1][j];  delete = (s2, d2 + 1, i2)
+                s3, d3, i3 = row[j - 1];    insert = (s3, d3, i3 + 1)
+                row[j] = min(sub, delete, insert, key=lambda t: t[0] + t[1] + t[2])
+            dp.append(row)
+        S, D, I = dp[n][m]
+        total_S += S; total_D += D; total_I += I; total_N += n
+    N = max(1, total_N)
+    return (total_S + total_D + total_I) / N * 100.0
+
+
+@torch.no_grad()
+def run_epoch_val(
+    model: "MTCNet",
+    loader: "DataLoader",
+    vocabulary: list[str],
+    device: torch.device,
+    beam_width: int,
+    log: Logger,
+) -> float:
+    """Run the full validation set after one training epoch and return WER (%).
+
+    Uses the linguistic ensemble (0.5 visual + 0.5 linguistic log-probs) so
+    the measured WER reflects the complete model, not just the visual head.
+    """
+    from mtcnet.decoding import beam_search_decode, greedy_decode, ids_to_tokens
+    import torch.nn.functional as F
+
+    model.eval()
+    all_refs: list[list[str]] = []
+    all_hyps: list[list[str]] = []
+    total = len(loader.dataset)  # type: ignore[arg-type]
+    seen = 0
+
+    for batch in loader:
+        videos = batch["videos"].to(device, non_blocking=True)
+        video_lengths = batch["video_lengths"].to(device, non_blocking=True)
+
+        try:
+            # Linguistic ensemble: average visual + linguistic log-probs
+            logits, lengths, ling_logits = model(videos, video_lengths, return_linguistic=True)
+            combined = (
+                0.5 * F.log_softmax(logits, dim=-1)
+                + 0.5 * F.log_softmax(ling_logits, dim=-1)
+            ).cpu()
+            lengths = lengths.cpu()
+        except torch.cuda.OutOfMemoryError:
+            log.info("  [VAL OOM] batch skipped — reduce --val-batch-size")
+            del videos, video_lengths
+            if device.type == "cuda":
+                torch.cuda.empty_cache()
+            continue
+
+        del videos, video_lengths, logits, ling_logits
+        if device.type == "cuda":
+            torch.cuda.empty_cache()
+
+        if beam_width > 1:
+            pred_ids = beam_search_decode(combined, lengths, beam_width=beam_width)
+        else:
+            pred_ids = greedy_decode(combined, lengths)
+
+        hyp_tokens = ids_to_tokens(pred_ids, vocabulary)
+        all_hyps.extend(hyp_tokens)
+
+        # Decode reference glosses from flat target tensor
+        target_ids = batch["targets"]
+        target_lengths = batch["target_lengths"]
+        offset = 0
+        for length in target_lengths.tolist():
+            ids = target_ids[offset: offset + int(length)].tolist()
+            all_refs.append([
+                vocabulary[tid - 1] if 0 < tid <= len(vocabulary) else f"<{tid}>"
+                for tid in ids
+            ])
+            offset += int(length)
+
+        seen += len(hyp_tokens)
+        log.info(f"  [VAL] {seen}/{total} samples evaluated...") if seen == total else None
+
+    model.train()
+    return _wer_score(all_refs, all_hyps)
 
 
 def run_train(args: argparse.Namespace) -> None:  # noqa: C901
@@ -167,6 +272,9 @@ def run_train(args: argparse.Namespace) -> None:  # noqa: C901
     log.info(f"Batch size   : {args.batch_size}")
     log.info(f"Epochs       : {args.epochs}")
     log.info(f"LR           : {args.lr}  (warmup {args.warmup_epochs} ep, cosine {args.cosine_epochs} ep)")
+    val_manifest = getattr(args, "val_manifest", None)
+    if val_manifest:
+        log.info(f"Val manifest : {val_manifest}  (WER evaluated after every epoch)")
     log.separator()
 
     vocabulary = read_vocabulary(args.vocab)
@@ -181,6 +289,7 @@ def run_train(args: argparse.Namespace) -> None:  # noqa: C901
     # ── Resume (model weights only — keeps VRAM low) ───────────────────────
     start_epoch = 1
     best_loss = float("inf")
+    best_wer = float("inf")
     resume_path = getattr(args, "resume", None)
     if resume_path:
         log.info(f"Resuming from: {resume_path}")
@@ -209,6 +318,29 @@ def run_train(args: argparse.Namespace) -> None:  # noqa: C901
         pin_memory=device.type == "cuda",
     )
     log.info(f"Dataset size : {len(dataset)} samples  ({len(loader)} steps/epoch)")
+
+    # ── Optional validation loader ─────────────────────────────────────────
+    val_loader = None
+    if val_manifest:
+        val_dataset = SignVideoDataset(
+            val_manifest,
+            vocabulary,
+            train=False,
+            root=args.root,
+            max_frames=args.max_frames,
+            resize_size=args.resize_size,
+            crop_size=args.crop_size,
+        )
+        val_loader = DataLoader(
+            val_dataset,
+            batch_size=getattr(args, "val_batch_size", 4),
+            shuffle=False,
+            num_workers=args.num_workers,
+            collate_fn=collate_sign_videos,
+            pin_memory=device.type == "cuda",
+        )
+        log.info(f"Val set size : {len(val_dataset)} samples  ({len(val_loader)} steps/epoch)")
+
     log.separator()
 
     optimizer = torch.optim.AdamW(model.parameters(), lr=args.lr, weight_decay=args.weight_decay)
@@ -234,12 +366,25 @@ def run_train(args: argparse.Namespace) -> None:  # noqa: C901
         running_loss = 0.0
         running_enc = 0.0
         running_align = 0.0
+        running_ling = 0.0
         seen = 0
 
         if device.type == "cuda":
             torch.cuda.empty_cache()
 
-        log.info(f"[EPOCH {epoch:03d}/{args.epochs}] lr={lr:.2e}")
+        # ── Linguistic curriculum ──────────────────────────────────────────
+        # Keep linguistic loss at 0 for the first warmup epochs so the visual
+        # backbone can stabilise. Then linearly ramp to the full weight.
+        _warmup = getattr(args, "linguistic_warmup_epochs", 3)
+        _ramp = max(1, getattr(args, "linguistic_ramp_epochs", 5))
+        if epoch <= _warmup:
+            ling_weight = 0.0
+        elif epoch <= _warmup + _ramp:
+            ling_weight = ((epoch - _warmup) / _ramp) * args.linguistic_ctc_weight
+        else:
+            ling_weight = args.linguistic_ctc_weight
+
+        log.info(f"[EPOCH {epoch:03d}/{args.epochs}] lr={lr:.2e}  ling_weight={ling_weight:.3f}")
 
         for batch_index, batch in enumerate(loader, start=1):
             videos = batch["videos"].to(device, non_blocking=True)
@@ -250,7 +395,10 @@ def run_train(args: argparse.Namespace) -> None:  # noqa: C901
             optimizer.zero_grad(set_to_none=True)
             try:
                 with autocast(device_type=device.type, enabled=use_amp):
-                    loss, loss_parts = model.mtc_loss(videos, video_lengths, targets, target_lengths)
+                    loss, loss_parts = model.mtc_loss(
+                        videos, video_lengths, targets, target_lengths,
+                        linguistic_ctc_weight=ling_weight,
+                    )
                 scaler.scale(loss).backward()
                 scaler.unscale_(optimizer)
                 torch.nn.utils.clip_grad_norm_(model.parameters(), args.grad_clip)
@@ -268,6 +416,7 @@ def run_train(args: argparse.Namespace) -> None:  # noqa: C901
             running_loss += loss.item() * batch_size
             running_enc += loss_parts["visual_encoding"].item() * batch_size
             running_align += loss_parts["visual_alignment"].item() * batch_size
+            running_ling += loss_parts["linguistic"].item() * batch_size
             seen += batch_size
 
             # Free tensors promptly so the CUDA allocator can reuse the memory
@@ -282,6 +431,7 @@ def run_train(args: argparse.Namespace) -> None:  # noqa: C901
                 avg_loss = running_loss / max(1, seen)
                 avg_enc = running_enc / max(1, seen)
                 avg_align = running_align / max(1, seen)
+                avg_ling = running_ling / max(1, seen)
                 elapsed_ep = time.time() - epoch_start
                 spd = seen / max(1e-6, elapsed_ep)
                 gpu_str = _gpu_mem_str(device)
@@ -290,6 +440,7 @@ def run_train(args: argparse.Namespace) -> None:  # noqa: C901
                     f"loss {avg_loss:.4f} "
                     f"enc {avg_enc:.4f} "
                     f"align {avg_align:.4f} "
+                    f"ling {avg_ling:.4f} "
                     f"spd {spd:.2f} samp/s"
                     f"{gpu_str}"
                 )
@@ -298,8 +449,9 @@ def run_train(args: argparse.Namespace) -> None:  # noqa: C901
         epoch_loss = running_loss / max(1, seen)
         epoch_enc = running_enc / max(1, seen)
         epoch_align = running_align / max(1, seen)
-        is_best = epoch_loss < best_loss
-        if is_best:
+        epoch_ling = running_ling / max(1, seen)
+        is_best_loss = epoch_loss < best_loss
+        if is_best_loss:
             best_loss = epoch_loss
 
         checkpoint = {
@@ -311,30 +463,50 @@ def run_train(args: argparse.Namespace) -> None:  # noqa: C901
         }
         torch.save(checkpoint, save_dir / f"mtcnet_epoch_{epoch:03d}.pt")
         torch.save(checkpoint, save_dir / "mtcnet_latest.pt")
-        if is_best:
+        if is_best_loss:
             torch.save(checkpoint, save_dir / "mtcnet_best.pt")
+
+        # ── Per-epoch WER validation ───────────────────────────────────────
+        wer_tag = ""
+        if val_loader is not None:
+            log.info("  [VAL] Running validation ...")
+            val_beam = getattr(args, "val_beam_width", 1)
+            epoch_wer = run_epoch_val(model, val_loader, vocabulary, device, val_beam, log)
+            is_best_wer = epoch_wer < best_wer
+            if is_best_wer:
+                best_wer = epoch_wer
+                torch.save(checkpoint, save_dir / "mtcnet_best_wer.pt")
+                wer_tag = "  *** BEST WER ***"
+            log.info(
+                f"  [VAL] Epoch {epoch:03d}  WER = {epoch_wer:.2f}%"
+                f"  (best = {best_wer:.2f}%){wer_tag}"
+            )
 
         elapsed_total = time.time() - train_start
         mins, secs = divmod(int(epoch_time), 60)
         total_h, total_m = divmod(int(elapsed_total), 3600)
         total_m //= 60
         gpu_str = _gpu_mem_str(device)
-        best_tag = "  *** NEW BEST ***" if is_best else ""
+        best_loss_tag = "  *** NEW BEST LOSS ***" if is_best_loss else ""
         log.separator()
         log.info(
             f"EPOCH {epoch:03d}/{args.epochs} DONE "
             f"loss {epoch_loss:.4f} "
             f"enc {epoch_enc:.4f} "
             f"align {epoch_align:.4f} "
+            f"ling {epoch_ling:.4f} "
             f"time {mins:02d}m{secs:02d}s "
             f"total {total_h:02d}h{total_m:02d}m"
             f"{gpu_str}"
-            f"{best_tag}"
+            f"{best_loss_tag}"
         )
         log.separator()
 
     log.separator("=")
-    log.info(f"Training complete. Best loss: {best_loss:.4f}  Checkpoints: {save_dir.resolve()}")
+    if val_loader is not None:
+        log.info(f"Training complete. Best loss: {best_loss:.4f}  Best WER: {best_wer:.2f}%  Checkpoints: {save_dir.resolve()}")
+    else:
+        log.info(f"Training complete. Best loss: {best_loss:.4f}  Checkpoints: {save_dir.resolve()}")
     log.separator("=")
     log.close()
 
@@ -374,6 +546,19 @@ def add_model_args(parser: argparse.ArgumentParser, *, smoke_defaults: bool = Fa
     parser.add_argument("--dim-feedforward", type=int, default=256 if smoke_defaults else 1536)
     parser.add_argument("--dropout", type=float, default=0.1)
     parser.add_argument("--temporal-kernel", type=int, default=5)
+    parser.add_argument("--num-decoder-layers", type=int, default=1 if smoke_defaults else 2,
+                        help="number of layers in the linguistic Transformer decoder (default: 2)")
+    parser.add_argument("--linguistic-ctc-weight", type=float, default=1.0,
+                        help="weight for the linguistic decoder CTC loss term (default: 1.0)")
+    # Pretrained backbone — disabled for smoke test to avoid downloading weights.
+    parser.add_argument(
+        "--pretrained-backbone" if smoke_defaults else "--no-pretrained-backbone",
+        dest="pretrained_backbone",
+        action="store_true" if smoke_defaults else "store_false",
+        default=False if smoke_defaults else True,
+        help="disable ImageNet-pretrained ResNet18 backbone" if not smoke_defaults
+             else "load ImageNet-pretrained ResNet18 weights",
+    )
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -426,6 +611,16 @@ def build_parser() -> argparse.ArgumentParser:
                        help="recompute activations during backward to save VRAM at the cost of ~20%% extra compute")
     train.add_argument("--max-cfmr-positions", type=int, default=1024,
                        help="max spatial positions for CFMR attention (lower = less VRAM, default 1024)")
+    train.add_argument("--linguistic-warmup-epochs", type=int, default=3,
+                       help="epochs to keep linguistic loss = 0 while backbone stabilises (default: 3)")
+    train.add_argument("--linguistic-ramp-epochs", type=int, default=5,
+                       help="epochs to linearly ramp linguistic weight from 0 to full (default: 5)")
+    train.add_argument("--val-manifest", default=None, metavar="CSV",
+                       help="test/val CSV manifest for per-epoch WER evaluation (optional)")
+    train.add_argument("--val-beam-width", type=int, default=1,
+                       help="beam width for validation decoding (1=greedy, faster; default: 1)")
+    train.add_argument("--val-batch-size", type=int, default=4,
+                       help="batch size for validation (can differ from training; default: 4)")
     train.set_defaults(func=run_train)
 
     infer = subparsers.add_parser("infer", help="run CTC decoding on a video or frame folder")

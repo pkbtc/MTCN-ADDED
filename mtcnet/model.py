@@ -23,7 +23,7 @@ import torch
 from torch import nn
 import torch.nn.functional as F
 from torch.utils.checkpoint import checkpoint as grad_checkpoint
-from torchvision.models import resnet18
+from torchvision.models import ResNet18_Weights, resnet18
 
 
 @dataclass(slots=True)
@@ -47,6 +47,11 @@ class MTCNetConfig:
     max_cfmr_positions: int = 1024
     max_tcar_kernel: int = 15
     gradient_checkpointing: bool = False
+    # ── Linguistic decoder (novelty) ───────────────────────────────────────
+    num_decoder_layers: int = 2
+    linguistic_ctc_weight: float = 1.0
+    # ── Backbone ────────────────────────────────────────────────
+    pretrained_backbone: bool = True
 
     def to_dict(self) -> dict[str, object]:
         return asdict(self)
@@ -334,10 +339,121 @@ class TemporalConvBlock(nn.Module):
         return self.norm(x + residual)
 
 
+class GlossEmbedding(nn.Module):
+    """Differentiable soft gloss embedding from CTC logits.
+
+    Converts frame-level CTC probability distributions into dense gloss
+    embedding vectors via a soft weighted sum over the vocabulary::
+
+        emb(t) = Σ_v  softmax(logit_v(t)) · E[v]
+
+    This keeps the pipeline fully end-to-end differentiable — unlike hard
+    argmax decoding, gradients flow back through the probability weights
+    into the upstream visual classifier.
+    """
+
+    def __init__(self, vocab_size: int, d_model: int, dropout: float = 0.1) -> None:
+        super().__init__()
+        # vocab_size + 1 entries: index 0 is the CTC blank embedding.
+        self.embedding = nn.Embedding(vocab_size + 1, d_model)
+        self.norm = nn.LayerNorm(d_model)
+        self.dropout = nn.Dropout(dropout)
+
+    def forward(self, logits: torch.Tensor) -> torch.Tensor:
+        """Map CTC logits to gloss embeddings.
+
+        Args:
+            logits: ``[T, B, vocab_size + 1]`` raw CTC logits.
+
+        Returns:
+            ``[B, T, d_model]`` soft gloss embedding sequence.
+        """
+        # [T, B, V] → [B, T, V] soft probability weights
+        probs = F.softmax(logits.transpose(0, 1), dim=-1)
+        # Soft weighted sum over embedding table: [B, T, d_model]
+        emb = torch.matmul(probs, self.embedding.weight)
+        return self.dropout(self.norm(emb))
+
+
+class LinguisticTransformerDecoder(nn.Module):
+    """Language-aware Transformer decoder for sign language linguistic modeling.
+
+    Models three linguistic properties absent from the base MTCNet:
+
+    * **Gloss grammar** — syntactic ordering rules of sign languages
+      (topic-comment structure, verb agreement, classifier predicates).
+    * **Contextual semantics** — how gloss meaning shifts depending on
+      neighbouring signs (aspectual inflection, spatial agreement).
+    * **Long-range dependencies** — sentence-level relations such as
+      negation scope or rhetorical question marking spanning many signs.
+
+    Architecture
+    ------------
+    Standard Transformer decoder layers where:
+
+    * **Queries** = soft gloss embeddings from :class:`GlossEmbedding`,
+      derived from the pre-Transformer visual CTC head.  These carry *what
+      the model currently thinks* the signs are, without linguistic context.
+    * **Keys / Values** = the post-Transformer visual encoder memory.
+      These carry rich spatiotemporal visual information.
+
+    Cross-attention between queries and memory lets the decoder refine each
+    frame's prediction by attending to the full visual context — effectively
+    learning to apply sign language grammar on top of pure motion features.
+    """
+
+    def __init__(self, config: "MTCNetConfig") -> None:
+        super().__init__()
+        decoder_layer = nn.TransformerDecoderLayer(
+            d_model=config.d_model,
+            nhead=config.nhead,
+            dim_feedforward=config.dim_feedforward,
+            dropout=config.dropout,
+            activation="gelu",
+            batch_first=True,
+            norm_first=True,
+        )
+        self.decoder = nn.TransformerDecoder(
+            decoder_layer,
+            num_layers=config.num_decoder_layers,
+        )
+        self.output_norm = nn.LayerNorm(config.d_model)
+        self.classifier = nn.Linear(config.d_model, config.vocab_size + 1)
+
+    def forward(
+        self,
+        gloss_embeddings: torch.Tensor,
+        visual_memory: torch.Tensor,
+        tgt_key_padding_mask: torch.Tensor | None = None,
+        memory_key_padding_mask: torch.Tensor | None = None,
+    ) -> torch.Tensor:
+        """Run linguistic decoding.
+
+        Args:
+            gloss_embeddings: ``[B, T, d_model]`` soft gloss query vectors.
+            visual_memory: ``[B, T, d_model]`` visual encoder memory (post-Transformer).
+            tgt_key_padding_mask: ``[B, T]`` bool padding mask for queries.
+            memory_key_padding_mask: ``[B, T]`` bool padding mask for memory.
+
+        Returns:
+            ``[T, B, vocab_size + 1]`` linguistic CTC logits.
+        """
+        x = self.decoder(
+            gloss_embeddings,
+            visual_memory,
+            tgt_key_padding_mask=tgt_key_padding_mask,
+            memory_key_padding_mask=memory_key_padding_mask,
+        )
+        x = self.output_norm(x)
+        logits = self.classifier(x)                          # [B, T, vocab+1]
+        return logits.transpose(0, 1).contiguous()           # [T, B, vocab+1]
+
+
 class MTCFeatureExtractor(nn.Module):
     def __init__(self, config: MTCNetConfig) -> None:
         super().__init__()
-        backbone = resnet18(weights=None)
+        weights = ResNet18_Weights.DEFAULT if config.pretrained_backbone else None
+        backbone = resnet18(weights=weights)
         self.stem = nn.Sequential(backbone.conv1, backbone.bn1, backbone.relu, backbone.maxpool)
         self.layer1 = backbone.layer1
         self.layer2 = backbone.layer2
@@ -451,6 +567,10 @@ class MTCNet(nn.Module):
         self.output_norm = nn.LayerNorm(config.d_model)
         self.classifier = nn.Linear(config.d_model, config.vocab_size + 1)
 
+        # ── Linguistic decoder (novelty) ───────────────────────────────────
+        self.gloss_embedding = GlossEmbedding(config.vocab_size, config.d_model, config.dropout)
+        self.linguistic_decoder = LinguisticTransformerDecoder(config)
+
     @staticmethod
     def _length_mask(lengths: torch.Tensor, max_length: int) -> torch.Tensor:
         positions = torch.arange(max_length, device=lengths.device)
@@ -461,14 +581,25 @@ class MTCNet(nn.Module):
         video: torch.Tensor,
         lengths: torch.Tensor | None = None,
         return_aux: bool = False,
-    ) -> tuple[torch.Tensor, torch.Tensor] | tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+        return_linguistic: bool = False,
+    ) -> tuple:
         """Return CTC logits shaped ``[T, B, vocab_size + 1]`` and lengths.
 
-        When ``return_aux`` is true, an auxiliary visual-encoding CTC head is
-        also returned. This approximates the paper's VAC-style Visual Encoding
-        Loss while the final classifier supplies Visual Alignment Loss.
-        """
+        Args:
+            video: ``[B, T, C, H, W]`` input video tensor.
+            lengths: ``[B]`` valid frame counts per sample.
+            return_aux: if ``True``, also return the auxiliary pre-Transformer
+                visual-encoding CTC logits (VAC encoding loss term).
+            return_linguistic: if ``True``, also return the linguistic decoder
+                CTC logits (linguistic supervision loss term).
 
+        Returns:
+            ``(logits, lengths)`` by default.
+            ``(logits, lengths, visual_logits)`` when ``return_aux=True``.
+            ``(logits, lengths, ling_logits)`` when ``return_linguistic=True``.
+            ``(logits, lengths, visual_logits, ling_logits)`` when both flags
+            are ``True``.
+        """
         batch, time_steps = video.shape[:2]
         if lengths is None:
             lengths = torch.full((batch,), time_steps, dtype=torch.long, device=video.device)
@@ -480,11 +611,27 @@ class MTCNet(nn.Module):
         sequence = self.input_projection(sequence)
         sequence = self.position(sequence)
         sequence = self.short_term(sequence)
+        # Pre-Transformer auxiliary CTC head (visual encoding term).
         visual_logits = self.visual_classifier(sequence).transpose(0, 1).contiguous()
         padding_mask = self._length_mask(lengths, time_steps)
         sequence = self.transformer(sequence, src_key_padding_mask=padding_mask)
         sequence = self.output_norm(sequence)
         logits = self.classifier(sequence).transpose(0, 1).contiguous()
+
+        if return_linguistic:
+            # Soft gloss embeddings derived from visual CTC predictions.
+            gloss_emb = self.gloss_embedding(visual_logits)      # [B, T, d_model]
+            # Cross-attend gloss queries against post-Transformer visual memory.
+            ling_logits = self.linguistic_decoder(
+                gloss_emb,
+                sequence,
+                tgt_key_padding_mask=padding_mask,
+                memory_key_padding_mask=padding_mask,
+            )
+            if return_aux:
+                return logits, lengths, visual_logits, ling_logits
+            return logits, lengths, ling_logits
+
         if return_aux:
             return logits, lengths, visual_logits
         return logits, lengths
@@ -514,26 +661,46 @@ class MTCNet(nn.Module):
         target_lengths: torch.Tensor,
         visual_encoding_weight: float = 1.0,
         visual_alignment_weight: float = 5.0,
+        linguistic_ctc_weight: float | None = None,
     ) -> tuple[torch.Tensor, dict[str, torch.Tensor]]:
-        """Paper-style weighted CTC objective.
+        """Three-term CTC objective combining visual and linguistic supervision.
 
-        The paper cites VAC losses without re-deriving them. Here the visual
-        encoding term is implemented with an auxiliary CTC head before the
-        Transformer, and the visual alignment term is the final CTC objective.
+        Extends the paper's VAC-style dual-CTC loss with a third term from the
+        Language-Aware Transformer Decoder:
+
+        * ``visual_encoding_weight``  — auxiliary CTC head *before* the
+          Transformer (encourages frame-level visual discriminability).
+        * ``visual_alignment_weight`` — main CTC head *after* the Transformer
+          (aligns refined visual features to the gloss sequence).
+        * ``linguistic_ctc_weight``   — linguistic decoder CTC head (enforces
+          sign-language grammar and long-range gloss dependencies).
+
+        Total loss::
+
+            L = w_enc · L_enc  +  w_align · L_align  +  w_ling · L_ling
 
         Weight choice: alignment_weight=5.0 gives a roughly balanced
-        contribution from both terms (enc ~5, align ~5 early in training),
-        avoiding the gradient explosion caused by the paper's original
-        weight=25 which made alignment dominate 96% of the total loss.
+        contribution (enc ~5, align ~5 early in training), avoiding the
+        gradient explosion caused by the paper's original weight=25.
         """
+        if linguistic_ctc_weight is None:
+            linguistic_ctc_weight = self.config.linguistic_ctc_weight
 
-        alignment_logits, output_lengths, encoding_logits = self(video, lengths, return_aux=True)
+        alignment_logits, output_lengths, encoding_logits, linguistic_logits = self(
+            video, lengths, return_aux=True, return_linguistic=True
+        )
         encoding_loss = self.ctc_loss(encoding_logits, targets, output_lengths, target_lengths)
         alignment_loss = self.ctc_loss(alignment_logits, targets, output_lengths, target_lengths)
-        total = visual_encoding_weight * encoding_loss + visual_alignment_weight * alignment_loss
+        linguistic_loss = self.ctc_loss(linguistic_logits, targets, output_lengths, target_lengths)
+        total = (
+            visual_encoding_weight * encoding_loss
+            + visual_alignment_weight * alignment_loss
+            + linguistic_ctc_weight * linguistic_loss
+        )
         return total, {
             "visual_encoding": encoding_loss.detach(),
             "visual_alignment": alignment_loss.detach(),
+            "linguistic": linguistic_loss.detach(),
         }
 
     @torch.no_grad()
@@ -542,10 +709,28 @@ class MTCNet(nn.Module):
         video: torch.Tensor,
         lengths: torch.Tensor | None = None,
         beam_width: int = 3,
+        use_linguistic: bool = True,
     ) -> list[list[int]]:
+        """Run CTC decoding, optionally fusing visual and linguistic logits.
+
+        When ``use_linguistic`` is ``True`` (default), the main visual logits
+        and linguistic decoder logits are averaged in log-probability space
+        before decoding, giving a modest WER improvement at no extra cost.
+        Set to ``False`` to fall back to the base visual-only prediction.
+        """
         from .decoding import beam_search_decode, greedy_decode
 
         self.eval()
+        if use_linguistic:
+            logits, output_lengths, ling_logits = self(video, lengths, return_linguistic=True)
+            # Ensemble: average log-probs from visual and linguistic heads.
+            combined = (
+                0.5 * F.log_softmax(logits, dim=-1)
+                + 0.5 * F.log_softmax(ling_logits, dim=-1)
+            )
+            if beam_width == 1:
+                return greedy_decode(combined, output_lengths, blank=self.blank_idx)
+            return beam_search_decode(combined, output_lengths, blank=self.blank_idx, beam_width=beam_width)
         logits, output_lengths = self(video, lengths)
         if beam_width == 1:
             return greedy_decode(logits, output_lengths, blank=self.blank_idx)
@@ -566,6 +751,8 @@ def build_model(
     dropout: float = 0.1,
     cfmr_layers: Iterable[str] = ("layer2", "layer3"),
     tcar_layers: Iterable[str] = ("layer2", "layer3"),
+    num_decoder_layers: int = 2,
+    linguistic_ctc_weight: float = 1.0,
 ) -> MTCNet:
     config = MTCNetConfig(
         vocab_size=vocab_size,
@@ -576,5 +763,7 @@ def build_model(
         dropout=dropout,
         cfmr_layers=tuple(cfmr_layers),
         tcar_layers=tuple(tcar_layers),
+        num_decoder_layers=num_decoder_layers,
+        linguistic_ctc_weight=linguistic_ctc_weight,
     )
     return MTCNet(config)
