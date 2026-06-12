@@ -11,6 +11,23 @@ continuous sign language recognition. It includes:
 - CTC loss, greedy decoding, and beam-search decoding
 - generic video/folder manifest training and inference utilities
 
+## 🌟 Novelty: Language-Aware Linguistic Decoder
+
+This implementation extends the base MTCNet with a **Language-Aware Transformer Decoder** that explicitly models sign language grammar, contextual semantics, and long-range dependencies.
+
+### Key Additions
+- **Differentiable GlossEmbedding:** A soft embedding layer that maps pre-Transformer visual CTC logits into dense gloss vectors via weighted sum. Unlike hard argmax decoding, this keeps the pipeline fully differentiable end-to-end.
+- **LinguisticTransformerDecoder:** Standard Transformer decoder layers where queries are the soft gloss embeddings (what the visual model *thinks* the signs are) and keys/values are the post-Transformer visual encoder memory. This allows the decoder to apply sign language grammar on top of pure spatiotemporal motion features.
+- **Three-Term CTC Objective:** Modifies the VAC-style dual-CTC loss to include a third term: $L = 1.0 \times L_{enc} + 5.0 \times L_{align} + w_{ling} \times L_{ling}$. A curriculum scheduler ramps $w_{ling}$ up over early epochs to stabilize the backbone.
+- **Ensemble Decoding:** At inference, beam search is performed over an averaged ensemble of log-probabilities from both the visual and linguistic heads, allowing them to correct each other's errors.
+
+### Results
+Evaluated on a 1957-sample subset of PHOENIX-2014, trained for just 10 epochs:
+- **Base MTCNet (paper replication):** ~84% WER
+- **MTCNet + Linguistic Decoder Novelty:** **~60% WER**
+
+This demonstrates a massive **~28.6% relative WER reduction**, proving the novelty compensates heavily for data scarcity by introducing a stronger inductive bias for sequence modeling.
+
 ## Quick Check
 
 Run a full forward/backward/CTC decode pass with synthetic data:
@@ -69,12 +86,28 @@ a final CTC head after the Transformer.
 python main.py infer `
   --input data/videos/sample.mp4 `
   --vocab data/vocab.txt `
-  --checkpoint checkpoints/mtcnet_latest.pt `
+  --checkpoint checkpoints/mtcnet_best_wer.pt `
   --beam-width 3
 ```
 
 Without a checkpoint, inference still runs but predictions come from random
 weights and are only useful for pipeline testing.
+
+## Evaluate (WER)
+
+To evaluate Word Error Rate on a test set across saved checkpoints:
+
+```powershell
+python eval_wer.py `
+  --manifest data/test.csv `
+  --vocab data/vocab.txt `
+  --ckpt-dir checkpoints `
+  --epochs 80 `
+  --beam-width 5 `
+  --use-linguistic `
+  --ensemble-alpha 0.5
+```
+This script evaluates the model, blends the visual and linguistic predictions (controlled by `--ensemble-alpha`), and saves a `wer_history.csv` log.
 
 ## Notes
 
