@@ -41,7 +41,8 @@ from mtcnet.data import (
     collate_sign_videos,
     read_vocabulary,
 )
-from mtcnet.decoding import ids_to_tokens, beam_search_decode, greedy_decode
+from mtcnet.decoding import ids_to_tokens, beam_search_decode, beam_search_decode_lm, greedy_decode
+from mtcnet.lm import NgramLM
 from mtcnet.model import MTCNet, MTCNetConfig
 
 
@@ -165,6 +166,9 @@ def evaluate_checkpoint(
     cache_clear_every: int = 20,
     use_linguistic: bool = True,
     ensemble_alpha: float = 0.5,
+    lm: NgramLM | None = None,
+    lm_weight: float = 0.5,
+    word_bonus: float = 0.0,
 ) -> dict[str, float]:
     """Load checkpoint, run decoding on the full test set, return WER stats.
 
@@ -173,6 +177,9 @@ def evaluate_checkpoint(
             decoding (uses your novelty). Set False for visual-only ablation.
         ensemble_alpha: Weight given to the visual head (0.0–1.0).
             Linguistic head gets (1 - ensemble_alpha). Default 0.5 = equal blend.
+        lm: Optional NgramLM for shallow fusion. If None, uses standard beam search.
+        lm_weight: LM weight lambda for shallow fusion (default 0.5).
+        word_bonus: Insertion bonus per token (default 0.0).
     """
     checkpoint = torch.load(checkpoint_path, map_location=device)
     config = MTCNetConfig.from_dict(checkpoint["config"])
@@ -221,7 +228,18 @@ def evaluate_checkpoint(
             del videos, video_lengths
 
             if beam_width > 1:
-                pred_ids = beam_search_decode(logits, output_lengths, beam_width=beam_width)
+                if lm is not None:
+                    # ✅ Shallow LM fusion beam search
+                    pred_ids = beam_search_decode_lm(
+                        logits, output_lengths,
+                        vocabulary=vocabulary,
+                        lm=lm,
+                        lm_weight=lm_weight,
+                        word_bonus=word_bonus,
+                        beam_width=beam_width,
+                    )
+                else:
+                    pred_ids = beam_search_decode(logits, output_lengths, beam_width=beam_width)
             else:
                 pred_ids = greedy_decode(logits, output_lengths)
 
@@ -297,6 +315,12 @@ def main() -> None:
                         help="Disable linguistic decoder — visual-only decoding (ablation)")
     parser.add_argument("--ensemble-alpha", type=float, default=0.5,
                         help="Weight for visual head in ensemble (0–1). Linguistic gets 1-alpha. Default: 0.5")
+    parser.add_argument("--lm", default=None, metavar="JSON",
+                        help="Path to NgramLM JSON file built by scripts/build_lm.py (optional)")
+    parser.add_argument("--lm-weight", type=float, default=0.5,
+                        help="LM shallow fusion weight lambda (default: 0.5)")
+    parser.add_argument("--word-bonus", type=float, default=0.0,
+                        help="Insertion bonus per token to counteract blank bias (default: 0.0)")
     args = parser.parse_args()
 
     log = Logger(args.log_file)
@@ -318,10 +342,21 @@ def main() -> None:
     log.info(f"Resize/Crop: {args.resize_size} / {args.crop_size}")
     log.info(f"Output CSV : {args.output}")
     log.info(f"Linguistic : {'enabled (ensemble alpha=' + str(args.ensemble_alpha) + ')' if args.use_linguistic else 'DISABLED (visual-only ablation)'}")
+    if args.lm:
+        log.info(f"LM path    : {args.lm}")
+        log.info(f"LM weight  : {args.lm_weight}")
+        log.info(f"Word bonus : {args.word_bonus}")
     log.separator()
 
     vocabulary = read_vocabulary(args.vocab)
     log.info(f"Vocab size : {len(vocabulary)}")
+
+    # ── Load language model (optional) ────────────────────────────────────
+    lm: NgramLM | None = None
+    if args.lm:
+        lm = NgramLM.load(args.lm)
+        log.info(f"LM loaded  : order={lm.order}, vocab={lm.vocab_size}")
+    log.separator()
 
     dataset = SignVideoDataset(
         args.manifest,
@@ -350,6 +385,7 @@ def main() -> None:
         collate_fn=collate_sign_videos,
         pin_memory=device.type == "cuda",
     )
+
 
     ckpt_dir = Path(args.ckpt_dir)
     output_path = Path(args.output)
@@ -380,6 +416,9 @@ def main() -> None:
             log=log, log_every=args.log_every,
             use_linguistic=args.use_linguistic,
             ensemble_alpha=args.ensemble_alpha,
+            lm=lm,
+            lm_weight=args.lm_weight,
+            word_bonus=args.word_bonus,
         )
         ep_secs = time.time() - ep_t0
 
