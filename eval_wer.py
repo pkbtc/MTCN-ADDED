@@ -33,6 +33,7 @@ from typing import TextIO
 os.environ.setdefault("PYTORCH_CUDA_ALLOC_CONF", "expandable_segments:True")
 
 import torch
+import torch.nn.functional as F
 from torch.utils.data import DataLoader
 
 from mtcnet.data import (
@@ -162,8 +163,17 @@ def evaluate_checkpoint(
     log: Logger,
     log_every: int = 10,
     cache_clear_every: int = 20,
+    use_linguistic: bool = True,
+    ensemble_alpha: float = 0.5,
 ) -> dict[str, float]:
-    """Load checkpoint, run decoding on the full test set, return WER stats."""
+    """Load checkpoint, run decoding on the full test set, return WER stats.
+
+    Args:
+        use_linguistic: If True, blend visual + linguistic log-probs before
+            decoding (uses your novelty). Set False for visual-only ablation.
+        ensemble_alpha: Weight given to the visual head (0.0–1.0).
+            Linguistic head gets (1 - ensemble_alpha). Default 0.5 = equal blend.
+    """
     checkpoint = torch.load(checkpoint_path, map_location=device)
     config = MTCNetConfig.from_dict(checkpoint["config"])
     model = MTCNet(config).to(device)
@@ -182,7 +192,22 @@ def evaluate_checkpoint(
             video_lengths = batch["video_lengths"].to(device, non_blocking=True)
 
             try:
-                logits, output_lengths = model(videos, video_lengths)
+                if use_linguistic:
+                    # ✅ Use linguistic ensemble — blends visual + linguistic heads
+                    logits, output_lengths, ling_logits = model(
+                        videos, video_lengths, return_linguistic=True
+                    )
+                    logits = (
+                        ensemble_alpha * F.log_softmax(logits.cpu(), dim=-1)
+                        + (1.0 - ensemble_alpha) * F.log_softmax(ling_logits.cpu(), dim=-1)
+                    )
+                    output_lengths = output_lengths.cpu()
+                    del ling_logits
+                else:
+                    # Visual-only (ablation mode)
+                    logits, output_lengths = model(videos, video_lengths)
+                    logits = logits.cpu()
+                    output_lengths = output_lengths.cpu()
             except torch.cuda.OutOfMemoryError:
                 log.info(
                     f"    [OOM] batch {batch_idx} skipped -- reduce --batch-size or add --max-frames"
@@ -191,9 +216,7 @@ def evaluate_checkpoint(
                 torch.cuda.empty_cache()
                 continue
 
-            # Move logits to CPU immediately to free GPU memory
-            logits = logits.cpu()
-            output_lengths = output_lengths.cpu()
+            # Move logits to CPU — already done above during ensemble fusion
             batch_n = videos.shape[0]
             del videos, video_lengths
 
@@ -268,6 +291,12 @@ def main() -> None:
                         help="Path to write evaluation log (default: logs/eval_wer.log)")
     parser.add_argument("--output",      default="logs/wer_history.csv",
                         help="CSV file to save per-epoch WER results")
+    parser.add_argument("--use-linguistic", action="store_true", default=True,
+                        help="Blend visual + linguistic log-probs at decode time (default: True)")
+    parser.add_argument("--no-linguistic", dest="use_linguistic", action="store_false",
+                        help="Disable linguistic decoder — visual-only decoding (ablation)")
+    parser.add_argument("--ensemble-alpha", type=float, default=0.5,
+                        help="Weight for visual head in ensemble (0–1). Linguistic gets 1-alpha. Default: 0.5")
     args = parser.parse_args()
 
     log = Logger(args.log_file)
@@ -288,6 +317,7 @@ def main() -> None:
     log.info(f"Beam width : {args.beam_width}")
     log.info(f"Resize/Crop: {args.resize_size} / {args.crop_size}")
     log.info(f"Output CSV : {args.output}")
+    log.info(f"Linguistic : {'enabled (ensemble alpha=' + str(args.ensemble_alpha) + ')' if args.use_linguistic else 'DISABLED (visual-only ablation)'}")
     log.separator()
 
     vocabulary = read_vocabulary(args.vocab)
@@ -348,6 +378,8 @@ def main() -> None:
         stats = evaluate_checkpoint(
             ckpt_path, loader, vocabulary, device, args.beam_width,
             log=log, log_every=args.log_every,
+            use_linguistic=args.use_linguistic,
+            ensemble_alpha=args.ensemble_alpha,
         )
         ep_secs = time.time() - ep_t0
 

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+import csv
 import math
 import os
 import time
@@ -164,10 +165,10 @@ def _wer_score(
     for ref, hyp in zip(references, hypotheses):
         n, m = len(ref), len(hyp)
         # Dynamic programming on (substitutions, deletions, insertions)
-        dp = [[(0, i, 0)] if i > 0 else [(0, 0, 0)] for i in range(m + 1)]
-        dp = [[(0, i, 0) for i in range(m + 1)]]
-        dp[0][0] = (0, 0, 0)
+        # Row 0: empty reference -> all insertions
+        dp = [[(0, 0, i) for i in range(m + 1)]]
         for i in range(1, n + 1):
+            # Column 0: empty hypothesis -> all deletions
             row = [(0, i, 0)] + [(10**9, 10**9, 10**9)] * m
             for j in range(1, m + 1):
                 s, d, ins = dp[i - 1][j - 1]
@@ -290,6 +291,7 @@ def run_train(args: argparse.Namespace) -> None:  # noqa: C901
     start_epoch = 1
     best_loss = float("inf")
     best_wer = float("inf")
+    best_epoch_data: dict[str, Any] = {}   # full snapshot of the best WER epoch
     resume_path = getattr(args, "resume", None)
     if resume_path:
         log.info(f"Resuming from: {resume_path}")
@@ -308,6 +310,7 @@ def run_train(args: argparse.Namespace) -> None:  # noqa: C901
         max_frames=args.max_frames,
         resize_size=args.resize_size,
         crop_size=args.crop_size,
+        filter_oov=True,
     )
     loader = DataLoader(
         dataset,
@@ -319,7 +322,7 @@ def run_train(args: argparse.Namespace) -> None:  # noqa: C901
     )
     log.info(f"Dataset size : {len(dataset)} samples  ({len(loader)} steps/epoch)")
 
-    # ── Optional validation loader ─────────────────────────────────────────
+    # ── Optional validation loader (dev set) ─────────────────────────────
     val_loader = None
     if val_manifest:
         val_dataset = SignVideoDataset(
@@ -346,6 +349,23 @@ def run_train(args: argparse.Namespace) -> None:  # noqa: C901
     optimizer = torch.optim.AdamW(model.parameters(), lr=args.lr, weight_decay=args.weight_decay)
     save_dir = Path(args.save_dir)
     save_dir.mkdir(parents=True, exist_ok=True)
+
+    # ── Persistent CSV log for every epoch ──────────────────────────────────────
+    history_path = save_dir / "epoch_history.csv"
+    history_fields = ["epoch", "loss", "enc_loss", "align_loss", "ling_loss",
+                      "val_wer", "is_best_wer", "epoch_time_s", "total_time_s", "lr",
+                      "ling_weight", "gpu_mem_alloc_gb", "gpu_mem_reserved_gb"]
+    history_file = open(history_path, "w", newline="", encoding="utf-8")
+    history_writer = csv.DictWriter(history_file, fieldnames=history_fields)
+    history_writer.writeheader()
+    history_file.flush()
+    log.info(f"Epoch history : {history_path.resolve()}")
+
+    # ── Best-results log ──────────────────────────────────────────────────
+    best_log_path = save_dir / "best_results.log"
+    best_log_file = open(best_log_path, "w", encoding="utf-8", buffering=1)
+    log.info(f"Best results  : {best_log_path.resolve()}")
+    log.separator()
 
     use_amp = getattr(args, "amp", False) and device.type == "cuda"
     scaler = GradScaler(device="cuda", enabled=use_amp)
@@ -466,8 +486,9 @@ def run_train(args: argparse.Namespace) -> None:  # noqa: C901
         if is_best_loss:
             torch.save(checkpoint, save_dir / "mtcnet_best.pt")
 
-        # ── Per-epoch WER validation ───────────────────────────────────────
+        # ── Per-epoch DEV WER validation ───────────────────────────────────
         wer_tag = ""
+        epoch_wer: float | None = None
         if val_loader is not None:
             log.info("  [VAL] Running validation ...")
             val_beam = getattr(args, "val_beam_width", 1)
@@ -477,15 +498,71 @@ def run_train(args: argparse.Namespace) -> None:  # noqa: C901
                 best_wer = epoch_wer
                 torch.save(checkpoint, save_dir / "mtcnet_best_wer.pt")
                 wer_tag = "  *** BEST WER ***"
+
+                # ── Write complete best-epoch snapshot to best_results.log ───────
+                ts = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+                gpu_alloc = torch.cuda.memory_allocated(device) / 1024**3 if device.type == "cuda" else 0.0
+                gpu_res   = torch.cuda.memory_reserved(device)   / 1024**3 if device.type == "cuda" else 0.0
+                best_epoch_data = {
+                    "timestamp":      ts,
+                    "epoch":          epoch,
+                    "total_epochs":   args.epochs,
+                    "val_wer":        round(epoch_wer, 4),
+                    "total_loss":     round(epoch_loss, 6),
+                    "enc_loss":       round(epoch_enc,  6),
+                    "align_loss":     round(epoch_align, 6),
+                    "ling_loss":      round(epoch_ling,  6),
+                    "lr":             lr,
+                    "ling_weight":    ling_weight,
+                    "epoch_time_s":   round(epoch_time, 1),
+                    "total_time_s":   round(time.time() - train_start, 1),
+                    "gpu_alloc_gb":   round(gpu_alloc, 3),
+                    "gpu_reserved_gb": round(gpu_res, 3),
+                    "checkpoint":     str((save_dir / "mtcnet_best_wer.pt").resolve()),
+                    "vocab_size":     len(vocabulary),
+                    "d_model":        config.d_model,
+                    "transformer_layers": config.num_transformer_layers,
+                    "num_decoder_layers": config.num_decoder_layers,
+                    "dataset_size":   len(dataset),
+                    "val_beam_width": val_beam,
+                }
+                sep = "=" * 72
+                lines = [
+                    sep,
+                    f"[{ts}]  NEW BEST WER  —  Epoch {epoch:03d}/{args.epochs}",
+                    sep,
+                    f"  WER (val)          : {epoch_wer:.4f}%",
+                    f"  Total loss         : {epoch_loss:.6f}",
+                    f"  Encoding loss      : {epoch_enc:.6f}",
+                    f"  Alignment loss     : {epoch_align:.6f}",
+                    f"  Linguistic loss    : {epoch_ling:.6f}",
+                    f"  Learning rate      : {lr:.2e}",
+                    f"  Linguistic weight  : {ling_weight:.4f}",
+                    f"  Epoch time         : {mins:02d}m {secs:02d}s",
+                    f"  Total time         : {total_h:02d}h {total_m:02d}m",
+                    f"  GPU mem alloc/res  : {gpu_alloc:.3f} / {gpu_res:.3f} GB",
+                    f"  Checkpoint saved   : {best_epoch_data['checkpoint']}",
+                    f"  Vocab size         : {len(vocabulary)}",
+                    f"  Dataset size       : {len(dataset)}",
+                    f"  d_model            : {config.d_model}",
+                    f"  Transformer layers : {config.num_transformer_layers}",
+                    f"  Decoder layers     : {config.num_decoder_layers}",
+                    sep,
+                    "",
+                ]
+                best_log_file.write("\n".join(lines) + "\n")
+
             log.info(
                 f"  [VAL] Epoch {epoch:03d}  WER = {epoch_wer:.2f}%"
                 f"  (best = {best_wer:.2f}%){wer_tag}"
             )
+        else:
+            is_best_wer = False
 
         elapsed_total = time.time() - train_start
         mins, secs = divmod(int(epoch_time), 60)
-        total_h, total_m = divmod(int(elapsed_total), 3600)
-        total_m //= 60
+        total_h, _rem = divmod(int(elapsed_total), 3600)
+        total_m, _ = divmod(_rem, 60)
         gpu_str = _gpu_mem_str(device)
         best_loss_tag = "  *** NEW BEST LOSS ***" if is_best_loss else ""
         log.separator()
@@ -502,11 +579,69 @@ def run_train(args: argparse.Namespace) -> None:  # noqa: C901
         )
         log.separator()
 
+        # ── Append row to epoch_history.csv ──────────────────────────────────
+        gpu_alloc_gb = torch.cuda.memory_allocated(device) / 1024**3 if device.type == "cuda" else 0.0
+        gpu_res_gb   = torch.cuda.memory_reserved(device)  / 1024**3 if device.type == "cuda" else 0.0
+        history_row: dict[str, Any] = {
+            "epoch":           epoch,
+            "loss":            round(epoch_loss, 6),
+            "enc_loss":        round(epoch_enc, 6),
+            "align_loss":      round(epoch_align, 6),
+            "ling_loss":       round(epoch_ling, 6),
+            "val_wer":         round(epoch_wer, 4) if epoch_wer is not None else "",
+            "is_best_wer":     int(is_best_wer),
+            "epoch_time_s":    round(epoch_time, 1),
+            "total_time_s":    round(elapsed_total, 1),
+            "lr":              lr,
+            "ling_weight":     round(ling_weight, 4),
+            "gpu_mem_alloc_gb": round(gpu_alloc_gb, 3),
+            "gpu_mem_reserved_gb": round(gpu_res_gb, 3),
+        }
+        history_writer.writerow(history_row)
+        history_file.flush()
+
+    history_file.close()
+
+    # ── Final summary in best_results.log ─────────────────────────────────────
+    ts = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    total_elapsed = time.time() - train_start
+    th, rem = divmod(int(total_elapsed), 3600)
+    tm, ts_s = divmod(rem, 60)
+    summary_lines = [
+        "=" * 72,
+        f"[{ts}]  TRAINING COMPLETE  —  FINAL SUMMARY",
+        "=" * 72,
+        f"  Total epochs          : {args.epochs}",
+        f"  Total training time   : {th:02d}h {tm:02d}m {ts_s:02d}s",
+        f"  Best train loss       : {best_loss:.6f}",
+    ]
+    if val_loader is not None and best_epoch_data:
+        summary_lines += [
+            f"  Best val WER          : {best_wer:.4f}%",
+            f"  Best WER epoch        : {best_epoch_data['epoch']:03d}",
+            f"  Best epoch loss       : {best_epoch_data['total_loss']:.6f}",
+            f"  Best epoch enc loss   : {best_epoch_data['enc_loss']:.6f}",
+            f"  Best epoch align loss : {best_epoch_data['align_loss']:.6f}",
+            f"  Best epoch ling loss  : {best_epoch_data['ling_loss']:.6f}",
+            f"  Best epoch LR         : {best_epoch_data['lr']:.2e}",
+            f"  Checkpoint path       : {best_epoch_data['checkpoint']}",
+        ]
+    summary_lines += [
+        f"  Epoch history CSV     : {history_path.resolve()}",
+        "=" * 72,
+        "",
+    ]
+    best_log_file.write("\n".join(summary_lines) + "\n")
+    best_log_file.close()
+
     log.separator("=")
     if val_loader is not None:
         log.info(f"Training complete. Best loss: {best_loss:.4f}  Best WER: {best_wer:.2f}%  Checkpoints: {save_dir.resolve()}")
     else:
         log.info(f"Training complete. Best loss: {best_loss:.4f}  Checkpoints: {save_dir.resolve()}")
+    log.info(f"Epoch history saved  -> {history_path.resolve()}")
+    if val_loader is not None:
+        log.info(f"Best results saved   -> {best_log_path.resolve()}")
     log.separator("=")
     log.close()
 
@@ -616,7 +751,7 @@ def build_parser() -> argparse.ArgumentParser:
     train.add_argument("--linguistic-ramp-epochs", type=int, default=5,
                        help="epochs to linearly ramp linguistic weight from 0 to full (default: 5)")
     train.add_argument("--val-manifest", default=None, metavar="CSV",
-                       help="test/val CSV manifest for per-epoch WER evaluation (optional)")
+                       help="dev/val CSV manifest for per-epoch WER evaluation (optional)")
     train.add_argument("--val-beam-width", type=int, default=1,
                        help="beam width for validation decoding (1=greedy, faster; default: 1)")
     train.add_argument("--val-batch-size", type=int, default=4,

@@ -145,6 +145,34 @@ def _temporal_scale_array(arr: np.ndarray, scale: float) -> np.ndarray:
     return arr[indices]
 
 
+def _apply_color_jitter(
+    arr: np.ndarray,
+    brightness: float = 0.3,
+    contrast: float = 0.3,
+    saturation: float = 0.2,
+) -> np.ndarray:
+    """Apply random color jitter to a [N, H, W, 3] uint8 array."""
+    arr = arr.astype(np.float32)
+    # Brightness
+    b = random.uniform(max(0.0, 1 - brightness), 1 + brightness)
+    arr = arr * b
+    # Contrast
+    c = random.uniform(max(0.0, 1 - contrast), 1 + contrast)
+    mean = arr.mean(axis=(1, 2, 3), keepdims=True)
+    arr = (arr - mean) * c + mean
+    # Saturation (convert to grayscale per frame and blend)
+    s = random.uniform(max(0.0, 1 - saturation), 1 + saturation)
+    gray = (0.299 * arr[..., 0:1] + 0.587 * arr[..., 1:2] + 0.114 * arr[..., 2:3])
+    arr = arr * s + gray * (1 - s)
+    return np.clip(arr, 0, 255).astype(np.uint8)
+
+
+def _apply_gaussian_noise(arr: np.ndarray, std: float = 8.0) -> np.ndarray:
+    """Add random Gaussian noise to a [N, H, W, 3] uint8 array."""
+    noise = np.random.normal(0, std, arr.shape).astype(np.float32)
+    return np.clip(arr.astype(np.float32) + noise, 0, 255).astype(np.uint8)
+
+
 def preprocess_frames_fast(
     arr: np.ndarray,
     *,
@@ -153,11 +181,19 @@ def preprocess_frames_fast(
     crop_size: int = 224,
     horizontal_flip_p: float = 0.5,
     temporal_scale_p: float = 0.2,
+    color_jitter_p: float = 0.5,
+    gaussian_noise_p: float = 0.3,
 ) -> torch.Tensor:
     """Vectorized resize/crop/normalize on [N, H, W, 3] array → [T, 3, crop_size, crop_size]."""
 
     if train and random.random() < temporal_scale_p:
         arr = _temporal_scale_array(arr, random.uniform(0.8, 1.2))
+
+    # Color augmentation before spatial transforms
+    if train and random.random() < color_jitter_p:
+        arr = _apply_color_jitter(arr)
+    if train and random.random() < gaussian_noise_p:
+        arr = _apply_gaussian_noise(arr)
 
     height, width = arr.shape[1], arr.shape[2]
 
@@ -213,11 +249,23 @@ def preprocess_frames(
     crop_size: int = 224,
     horizontal_flip_p: float = 0.5,
     temporal_scale_p: float = 0.2,
+    color_jitter_p: float = 0.5,
+    gaussian_noise_p: float = 0.3,
 ) -> torch.Tensor:
     """Resize/crop/normalize frames to ``[T, 3, crop_size, crop_size]``."""
 
     if train and random.random() < temporal_scale_p:
         frames = _temporal_scale(frames, random.uniform(0.8, 1.2))
+
+    # Color augmentation on raw frames before resize (cheaper)
+    if train:
+        # Stack to array, augment, split back
+        arr = np.stack(frames, axis=0)
+        if random.random() < color_jitter_p:
+            arr = _apply_color_jitter(arr)
+        if random.random() < gaussian_noise_p:
+            arr = _apply_gaussian_noise(arr)
+        frames = [arr[i] for i in range(arr.shape[0])]
 
     resized: list[np.ndarray] = []
     for frame in frames:
