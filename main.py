@@ -486,6 +486,13 @@ def run_train(args: argparse.Namespace) -> None:  # noqa: C901
         if is_best_loss:
             torch.save(checkpoint, save_dir / "mtcnet_best.pt")
 
+        # ── Compute timing info (used in logging below) ─────────────────────
+        elapsed_total = time.time() - train_start
+        mins, secs = divmod(int(epoch_time), 60)
+        total_h, _rem = divmod(int(elapsed_total), 3600)
+        total_m, _ = divmod(_rem, 60)
+        gpu_str = _gpu_mem_str(device)
+
         # ── Per-epoch DEV WER validation ───────────────────────────────────
         wer_tag = ""
         epoch_wer: float | None = None
@@ -559,11 +566,6 @@ def run_train(args: argparse.Namespace) -> None:  # noqa: C901
         else:
             is_best_wer = False
 
-        elapsed_total = time.time() - train_start
-        mins, secs = divmod(int(epoch_time), 60)
-        total_h, _rem = divmod(int(elapsed_total), 3600)
-        total_m, _ = divmod(_rem, 60)
-        gpu_str = _gpu_mem_str(device)
         best_loss_tag = "  *** NEW BEST LOSS ***" if is_best_loss else ""
         log.separator()
         log.info(
