@@ -1,0 +1,372 @@
+nohup: ignoring input
+[transformers] Disabling PyTorch because PyTorch >= 2.4 is required but found 2.1.2+cu121
+[transformers] PyTorch was not found. Models won't be available and only tokenizers, configuration and file/data utilities can be used.
+[2026-06-24 11:44:38] Log file: /home/pranjal/Downloads/MTCN-ADDED/logs/mtcnet_v3_train.log
+[2026-06-24 11:44:38] ========================================================================
+[2026-06-24 11:44:38] MTCNet Training Start
+[2026-06-24 11:44:38] ========================================================================
+[2026-06-24 11:44:38] Device       : cuda
+[2026-06-24 11:44:38] GPU          : NVIDIA RTX A4500  (19.7 GB VRAM)
+[2026-06-24 11:44:38] Manifest     : data/train.csv
+[2026-06-24 11:44:38] Vocab        : data/vocab.txt
+[2026-06-24 11:44:38] Batch size   : 2
+[2026-06-24 11:44:38] Epochs       : 80
+[2026-06-24 11:44:38] LR           : 0.0001  (warmup 5 ep, cosine 50 ep)
+[2026-06-24 11:44:38] Val manifest : data/dev.csv  (WER evaluated after every epoch)
+[2026-06-24 11:44:38] ────────────────────────────────────────────────────────────────────────
+[2026-06-24 11:44:38] Vocab size   : 1295
+[2026-06-24 11:44:38] Parameters   : 52,914,365
+[2026-06-24 11:44:38] ────────────────────────────────────────────────────────────────────────
+[2026-06-24 11:44:38] ────────────────────────────────────────────────────────────────────────
+[2026-06-24 11:44:39] Dataset size : 5672 samples  (2836 steps/epoch)
+[2026-06-24 11:44:39] Val set size : 540 samples  (135 steps/epoch)
+[2026-06-24 11:44:39] ────────────────────────────────────────────────────────────────────────
+[2026-06-24 11:44:39] Epoch history : /home/pranjal/Downloads/MTCN-ADDED/checkpoints/mtcnet_v3/epoch_history.csv
+[2026-06-24 11:44:39] Best results  : /home/pranjal/Downloads/MTCN-ADDED/checkpoints/mtcnet_v3/best_results.log
+[2026-06-24 11:44:39] ────────────────────────────────────────────────────────────────────────
+[2026-06-24 11:44:39] AMP          : enabled (float16 forward passes)
+[2026-06-24 11:44:39] Grad ckpt    : enabled (recompute activations to save VRAM)
+[2026-06-24 11:44:39] Spatial pool : attention-based (v3, preserves hand position)
+[2026-06-24 11:44:39] Temporal ds  : stride=2  (reduces CTC frame:label ratio)
+[2026-06-24 11:44:39] Multi-scale  : kernels=(3, 5, 7)  (parallel temporal convolutions)
+[2026-06-24 11:44:39] ────────────────────────────────────────────────────────────────────────
+[2026-06-24 11:44:39] Grad accum   : 4 steps  (effective batch size = 8)
+[2026-06-24 11:44:39] Label smooth : 0.15  (CTC confidence penalty)
+[2026-06-24 11:44:39] Backbone FROZEN for epochs 1–5
+[2026-06-24 11:44:39] [EPOCH 001/80] lr=2.08e-05  ling_weight=0.000
+[2026-06-24 11:44:47]   step 00010/2836 loss 253.7278 enc 74.9344 align 35.7587 ling 34.7399 spd 2.47 samp/s  gpu 0.38/3.31 GB
+[2026-06-24 11:44:53]   step 00020/2836 loss 262.1458 enc 77.3012 align 36.9689 ling 36.1565 spd 2.71 samp/s  gpu 0.54/4.23 GB
+[2026-06-24 11:45:00]   step 00030/2836 loss 262.4825 enc 78.4162 align 36.8133 ling 36.8614 spd 2.75 samp/s  gpu 0.69/4.23 GB
+[2026-06-24 11:45:08]   step 00040/2836 loss 256.8655 enc 78.6300 align 35.6471 ling 37.0231 spd 2.67 samp/s  gpu 0.54/4.23 GB
+[2026-06-24 11:45:15]   step 00050/2836 loss 244.4942 enc 78.8009 align 33.1387 ling 37.2910 spd 2.77 samp/s  gpu 0.69/4.23 GB
+[2026-06-24 11:45:21]   step 00060/2836 loss 227.8774 enc 79.0599 align 29.7635 ling 37.7147 spd 2.82 samp/s  gpu 0.54/4.23 GB
+[2026-06-24 11:45:26]   step 00070/2836 loss 210.2640 enc 79.8185 align 26.0891 ling 38.4167 spd 2.96 samp/s  gpu 0.69/4.23 GB
+[2026-06-24 11:45:32]   step 00080/2836 loss 192.6255 enc 79.2789 align 22.6693 ling 38.8277 spd 3.00 samp/s  gpu 0.54/4.23 GB
+[2026-06-24 11:45:39]   step 00090/2836 loss 176.5098 enc 77.2162 align 19.8587 ling 38.3116 spd 2.98 samp/s  gpu 0.69/4.23 GB
+[2026-06-24 11:45:44]   step 00100/2836 loss 163.5869 enc 75.5810 align 17.6012 ling 38.2428 spd 3.05 samp/s  gpu 0.54/4.23 GB
+[2026-06-24 11:45:51]   step 00110/2836 loss 152.0614 enc 73.2385 align 15.7646 ling 38.3166 spd 3.03 samp/s  gpu 0.69/4.23 GB
+[2026-06-24 11:45:58]   step 00120/2836 loss 141.1764 enc 69.9894 align 14.2374 ling 38.3662 spd 3.04 samp/s  gpu 0.54/4.23 GB
+[2026-06-24 11:46:06]   step 00130/2836 loss 131.3447 enc 66.3434 align 13.0003 ling 38.7846 spd 2.97 samp/s  gpu 0.69/4.25 GB
+[2026-06-24 11:46:11]   step 00140/2836 loss 120.9490 enc 61.2775 align 11.9343 ling 38.6790 spd 3.02 samp/s  gpu 0.54/4.25 GB
+[2026-06-24 11:46:17]   step 00150/2836 loss 110.8736 enc 55.8147 align 11.0118 ling 38.8797 spd 3.05 samp/s  gpu 0.69/4.25 GB
+[2026-06-24 11:46:24]   step 00160/2836 loss 101.3770 enc 50.3054 align 10.2143 ling 39.4826 spd 3.05 samp/s  gpu 0.54/4.25 GB
+[2026-06-24 11:46:30]   step 00170/2836 loss 91.6321 enc 43.9273 align 9.5410 ling 38.6269 spd 3.06 samp/s  gpu 0.69/4.31 GB
+[2026-06-24 11:46:35]   step 00180/2836 loss 83.2321 enc 38.1057 align 9.0253 ling 38.4535 spd 3.09 samp/s  gpu 0.54/4.31 GB
+[2026-06-24 11:46:42]   step 00190/2836 loss 75.7685 enc 32.7724 align 8.5992 ling 38.5291 spd 3.07 samp/s  gpu 0.69/4.31 GB
+[2026-06-24 11:46:50]   step 00200/2836 loss 69.1545 enc 28.2177 align 8.1874 ling 38.9791 spd 3.04 samp/s  gpu 0.54/4.31 GB
+[2026-06-24 11:46:56]   step 00210/2836 loss 63.7886 enc 24.3522 align 7.8873 ling 39.0375 spd 3.06 samp/s  gpu 0.69/4.31 GB
+[2026-06-24 11:47:02]   step 00220/2836 loss 59.1077 enc 21.1573 align 7.5901 ling 38.8404 spd 3.07 samp/s  gpu 0.54/4.31 GB
+[2026-06-24 11:47:08]   step 00230/2836 loss 55.2173 enc 18.5661 align 7.3302 ling 39.0699 spd 3.08 samp/s  gpu 0.69/4.31 GB
+[2026-06-24 11:47:16]   step 00240/2836 loss 52.2612 enc 16.4692 align 7.1584 ling 38.8944 spd 3.05 samp/s  gpu 0.54/4.47 GB
+[2026-06-24 11:47:21]   step 00250/2836 loss 49.4327 enc 14.7388 align 6.9388 ling 39.2450 spd 3.08 samp/s  gpu 0.69/4.47 GB
+[2026-06-24 11:47:28]   step 00260/2836 loss 47.1133 enc 13.3199 align 6.7587 ling 38.9335 spd 3.06 samp/s  gpu 0.54/4.47 GB
+[2026-06-24 11:47:34]   step 00270/2836 loss 45.1214 enc 12.1701 align 6.5902 ling 38.5118 spd 3.08 samp/s  gpu 0.69/4.47 GB
+[2026-06-24 11:47:41]   step 00280/2836 loss 43.6950 enc 11.2090 align 6.4972 ling 38.7682 spd 3.07 samp/s  gpu 0.54/4.47 GB
+[2026-06-24 11:47:48]   step 00290/2836 loss 42.2510 enc 10.3873 align 6.3727 ling 38.6437 spd 3.06 samp/s  gpu 0.69/4.47 GB
+[2026-06-24 11:47:55]   step 00300/2836 loss 40.9763 enc 9.7145 align 6.2523 ling 38.5270 spd 3.05 samp/s  gpu 0.54/4.47 GB
+[2026-06-24 11:48:02]   step 00310/2836 loss 40.1367 enc 9.1596 align 6.1954 ling 39.0761 spd 3.04 samp/s  gpu 0.69/4.47 GB
+[2026-06-24 11:48:08]   step 00320/2836 loss 39.3249 enc 8.7141 align 6.1222 ling 39.0687 spd 3.05 samp/s  gpu 0.54/4.47 GB
+[2026-06-24 11:48:13]   step 00330/2836 loss 38.6353 enc 8.3274 align 6.0616 ling 39.4301 spd 3.07 samp/s  gpu 0.69/4.47 GB
+[2026-06-24 11:48:22]   step 00340/2836 loss 37.9534 enc 8.0009 align 5.9905 ling 39.0807 spd 3.05 samp/s  gpu 0.54/4.47 GB
+[2026-06-24 11:48:29]   step 00350/2836 loss 37.2216 enc 7.7172 align 5.9009 ling 39.0598 spd 3.04 samp/s  gpu 0.69/4.47 GB
+[2026-06-24 11:48:35]   step 00360/2836 loss 36.7395 enc 7.4805 align 5.8518 ling 39.3893 spd 3.04 samp/s  gpu 0.54/4.47 GB
+[2026-06-24 11:48:40]   step 00370/2836 loss 36.2881 enc 7.2754 align 5.8025 ling 39.2675 spd 3.07 samp/s  gpu 0.69/4.47 GB
+[2026-06-24 11:48:46]   step 00380/2836 loss 35.8564 enc 7.0988 align 5.7515 ling 39.2435 spd 3.07 samp/s  gpu 0.54/4.47 GB
+[2026-06-24 11:48:54]   step 00390/2836 loss 35.4983 enc 6.9418 align 5.7113 ling 39.1915 spd 3.06 samp/s  gpu 0.69/4.47 GB
+[2026-06-24 11:49:02]   step 00400/2836 loss 35.1505 enc 6.8052 align 5.6691 ling 39.1279 spd 3.04 samp/s  gpu 0.54/4.47 GB
+[2026-06-24 11:49:09]   step 00410/2836 loss 34.6676 enc 6.6711 align 5.5993 ling 39.4684 spd 3.03 samp/s  gpu 0.69/4.47 GB
+[2026-06-24 11:49:15]   step 00420/2836 loss 34.5484 enc 6.5848 align 5.5927 ling 39.6984 spd 3.04 samp/s  gpu 0.54/4.47 GB
+[2026-06-24 11:49:23]   step 00430/2836 loss 34.1949 enc 6.4816 align 5.5427 ling 39.6194 spd 3.02 samp/s  gpu 0.69/4.47 GB
+[2026-06-24 11:49:32]   step 00440/2836 loss 34.0931 enc 6.4094 align 5.5367 ling 39.6087 spd 3.00 samp/s  gpu 0.54/4.47 GB
+[2026-06-24 11:49:38]   step 00450/2836 loss 33.7955 enc 6.3318 align 5.4927 ling 39.1113 spd 3.01 samp/s  gpu 0.69/4.47 GB
+[2026-06-24 11:49:43]   step 00460/2836 loss 33.4987 enc 6.2578 align 5.4482 ling 38.8047 spd 3.02 samp/s  gpu 0.54/4.47 GB
+[2026-06-24 11:49:48]   step 00470/2836 loss 33.3056 enc 6.2057 align 5.4200 ling 38.6769 spd 3.04 samp/s  gpu 0.69/4.47 GB
+[2026-06-24 11:49:55]   step 00480/2836 loss 33.1958 enc 6.1574 align 5.4077 ling 38.2785 spd 3.03 samp/s  gpu 0.54/4.47 GB
+[2026-06-24 11:50:00]   step 00490/2836 loss 33.0505 enc 6.1065 align 5.3888 ling 38.5653 spd 3.05 samp/s  gpu 0.69/4.47 GB
+[2026-06-24 11:50:06]   step 00500/2836 loss 32.8104 enc 6.0442 align 5.3532 ling 38.0307 spd 3.05 samp/s  gpu 0.54/4.47 GB
+[2026-06-24 11:50:13]   step 00510/2836 loss 33.0402 enc 6.0485 align 5.3983 ling 37.8368 spd 3.05 samp/s  gpu 0.69/4.47 GB
+[2026-06-24 11:50:19]   step 00520/2836 loss 32.8251 enc 5.9939 align 5.3662 ling 38.1077 spd 3.05 samp/s  gpu 0.54/4.47 GB
+[2026-06-24 11:50:26]   step 00530/2836 loss 32.6589 enc 5.9440 align 5.3430 ling 38.3564 spd 3.05 samp/s  gpu 0.69/4.47 GB
+[2026-06-24 11:50:32]   step 00540/2836 loss 32.6479 enc 5.9219 align 5.3452 ling 38.5265 spd 3.05 samp/s  gpu 0.54/4.47 GB
+[2026-06-24 11:50:40]   step 00550/2836 loss 32.5847 enc 5.9043 align 5.3361 ling 38.8654 spd 3.04 samp/s  gpu 0.69/4.55 GB
+[2026-06-24 11:50:46]   step 00560/2836 loss 32.7223 enc 5.9108 align 5.3623 ling 39.3664 spd 3.05 samp/s  gpu 0.54/4.55 GB
+[2026-06-24 11:50:53]   step 00570/2836 loss 32.7012 enc 5.9014 align 5.3600 ling 38.8628 spd 3.05 samp/s  gpu 0.69/4.55 GB
+[2026-06-24 11:51:02]   step 00580/2836 loss 32.6006 enc 5.8734 align 5.3454 ling 38.9384 spd 3.03 samp/s  gpu 0.54/4.55 GB
+[2026-06-24 11:51:07]   step 00590/2836 loss 32.6412 enc 5.8738 align 5.3535 ling 39.3841 spd 3.03 samp/s  gpu 0.69/4.55 GB
+[2026-06-24 11:51:14]   step 00600/2836 loss 32.5204 enc 5.8450 align 5.3351 ling 38.8814 spd 3.04 samp/s  gpu 0.54/4.55 GB
+[2026-06-24 11:51:20]   step 00610/2836 loss 32.4015 enc 5.8218 align 5.3160 ling 38.7319 spd 3.04 samp/s  gpu 0.69/4.55 GB
+[2026-06-24 11:51:29]   step 00620/2836 loss 32.4587 enc 5.8125 align 5.3292 ling 38.1938 spd 3.02 samp/s  gpu 0.54/4.55 GB
+[2026-06-24 11:51:35]   step 00630/2836 loss 32.4304 enc 5.7881 align 5.3285 ling 38.4807 spd 3.03 samp/s  gpu 0.69/4.55 GB
+[2026-06-24 11:51:43]   step 00640/2836 loss 32.3863 enc 5.7703 align 5.3232 ling 39.1140 spd 3.02 samp/s  gpu 0.54/5.27 GB
+[2026-06-24 11:51:48]   step 00650/2836 loss 32.0555 enc 5.7231 align 5.2665 ling 38.7637 spd 3.03 samp/s  gpu 0.69/5.27 GB
+[2026-06-24 11:51:54]   step 00660/2836 loss 32.0639 enc 5.7239 align 5.2680 ling 38.8871 spd 3.03 samp/s  gpu 0.54/5.27 GB
+[2026-06-24 11:51:59]   step 00670/2836 loss 31.8803 enc 5.6879 align 5.2385 ling 38.4002 spd 3.04 samp/s  gpu 0.69/5.27 GB
+[2026-06-24 11:52:05]   step 00680/2836 loss 31.7219 enc 5.6593 align 5.2125 ling 37.9055 spd 3.04 samp/s  gpu 0.54/5.27 GB
+[2026-06-24 11:52:11]   step 00690/2836 loss 31.4181 enc 5.6160 align 5.1604 ling 37.9932 spd 3.05 samp/s  gpu 0.69/5.27 GB
+[2026-06-24 11:52:17]   step 00700/2836 loss 31.3198 enc 5.5914 align 5.1457 ling 37.6746 spd 3.05 samp/s  gpu 0.54/5.27 GB
+[2026-06-24 11:52:26]   step 00710/2836 loss 31.4214 enc 5.6017 align 5.1639 ling 38.1452 spd 3.04 samp/s  gpu 0.69/5.27 GB
+[2026-06-24 11:52:34]   step 00720/2836 loss 31.1953 enc 5.5650 align 5.1261 ling 37.5845 spd 3.03 samp/s  gpu 0.54/5.27 GB
+[2026-06-24 11:52:40]   step 00730/2836 loss 31.1224 enc 5.5479 align 5.1149 ling 37.5234 spd 3.03 samp/s  gpu 0.69/5.27 GB
+[2026-06-24 11:52:46]   step 00740/2836 loss 30.9549 enc 5.5303 align 5.0849 ling 37.5834 spd 3.03 samp/s  gpu 0.54/5.27 GB
+[2026-06-24 11:52:53]   step 00750/2836 loss 31.0626 enc 5.5456 align 5.1034 ling 37.4609 spd 3.03 samp/s  gpu 0.69/5.27 GB
+[2026-06-24 11:52:58]   step 00760/2836 loss 31.0502 enc 5.5312 align 5.1038 ling 37.5281 spd 3.04 samp/s  gpu 0.54/5.27 GB
+[2026-06-24 11:53:06]   step 00770/2836 loss 31.0629 enc 5.5183 align 5.1089 ling 38.1568 spd 3.03 samp/s  gpu 0.69/5.27 GB
+[2026-06-24 11:53:13]   step 00780/2836 loss 30.8148 enc 5.4722 align 5.0685 ling 37.9863 spd 3.03 samp/s  gpu 0.54/5.27 GB
+[2026-06-24 11:53:19]   step 00790/2836 loss 31.1284 enc 5.5241 align 5.1209 ling 38.6047 spd 3.04 samp/s  gpu 0.69/5.27 GB
+[2026-06-24 11:53:25]   step 00800/2836 loss 31.0496 enc 5.5084 align 5.1082 ling 38.5117 spd 3.04 samp/s  gpu 0.54/5.27 GB
+[2026-06-24 11:53:30]   step 00810/2836 loss 31.3109 enc 5.5445 align 5.1533 ling 39.3239 spd 3.05 samp/s  gpu 0.69/5.27 GB
+[2026-06-24 11:53:38]   step 00820/2836 loss 31.1630 enc 5.5217 align 5.1283 ling 38.7771 spd 3.04 samp/s  gpu 0.54/5.27 GB
+[2026-06-24 11:53:46]   step 00830/2836 loss 31.4446 enc 5.5548 align 5.1780 ling 38.9011 spd 3.03 samp/s  gpu 0.69/5.27 GB
+[2026-06-24 11:53:55]   step 00840/2836 loss 31.2707 enc 5.5248 align 5.1492 ling 39.0374 spd 3.02 samp/s  gpu 0.54/5.27 GB
+[2026-06-24 11:54:03]   step 00850/2836 loss 31.3306 enc 5.5218 align 5.1618 ling 39.3478 spd 3.01 samp/s  gpu 0.69/5.27 GB
+[2026-06-24 11:54:10]   step 00860/2836 loss 31.2386 enc 5.4935 align 5.1490 ling 38.4856 spd 3.01 samp/s  gpu 0.54/5.27 GB
+[2026-06-24 11:54:17]   step 00870/2836 loss 31.4393 enc 5.5243 align 5.1830 ling 38.0132 spd 3.01 samp/s  gpu 0.69/5.27 GB
+[2026-06-24 11:54:23]   step 00880/2836 loss 31.1907 enc 5.4948 align 5.1392 ling 37.5410 spd 3.01 samp/s  gpu 0.54/5.27 GB
+[2026-06-24 11:54:31]   step 00890/2836 loss 31.2260 enc 5.4967 align 5.1459 ling 37.9817 spd 3.00 samp/s  gpu 0.69/5.27 GB
+[2026-06-24 11:54:37]   step 00900/2836 loss 31.3265 enc 5.5032 align 5.1647 ling 38.7500 spd 3.01 samp/s  gpu 0.54/5.27 GB
+[2026-06-24 11:54:43]   step 00910/2836 loss 31.4752 enc 5.5155 align 5.1919 ling 38.8006 spd 3.01 samp/s  gpu 0.69/5.27 GB
+[2026-06-24 11:54:53]   step 00920/2836 loss 31.4103 enc 5.4999 align 5.1821 ling 38.5533 spd 2.99 samp/s  gpu 0.54/5.27 GB
+[2026-06-24 11:55:00]   step 00930/2836 loss 31.2466 enc 5.4728 align 5.1548 ling 38.7336 spd 2.99 samp/s  gpu 0.69/5.27 GB
+[2026-06-24 11:55:06]   step 00940/2836 loss 31.1265 enc 5.4564 align 5.1340 ling 38.6858 spd 3.00 samp/s  gpu 0.54/5.27 GB
+[2026-06-24 11:55:13]   step 00950/2836 loss 31.0217 enc 5.4399 align 5.1164 ling 38.3288 spd 2.99 samp/s  gpu 0.69/5.27 GB
+[2026-06-24 11:55:20]   step 00960/2836 loss 30.9746 enc 5.4300 align 5.1089 ling 38.8773 spd 2.99 samp/s  gpu 0.54/5.27 GB
+[2026-06-24 11:55:26]   step 00970/2836 loss 30.9487 enc 5.4187 align 5.1060 ling 39.2118 spd 2.99 samp/s  gpu 0.69/5.27 GB
+[2026-06-24 11:55:35]   step 00980/2836 loss 31.0323 enc 5.4351 align 5.1195 ling 39.2592 spd 2.99 samp/s  gpu 0.54/5.27 GB
+[2026-06-24 11:55:42]   step 00990/2836 loss 30.9809 enc 5.4282 align 5.1105 ling 39.8527 spd 2.98 samp/s  gpu 0.69/5.27 GB
+[2026-06-24 11:55:50]   step 01000/2836 loss 31.1297 enc 5.4526 align 5.1354 ling 40.2513 spd 2.98 samp/s  gpu 0.54/5.27 GB
+[2026-06-24 11:55:58]   step 01010/2836 loss 31.0037 enc 5.4308 align 5.1146 ling 40.1514 spd 2.97 samp/s  gpu 0.69/5.27 GB
+[2026-06-24 11:56:05]   step 01020/2836 loss 31.1597 enc 5.4428 align 5.1434 ling 40.2416 spd 2.97 samp/s  gpu 0.54/5.27 GB
+[2026-06-24 11:56:12]   step 01030/2836 loss 31.2061 enc 5.4495 align 5.1513 ling 40.2277 spd 2.97 samp/s  gpu 0.69/5.27 GB
+[2026-06-24 11:56:18]   step 01040/2836 loss 31.1566 enc 5.4479 align 5.1417 ling 39.8983 spd 2.97 samp/s  gpu 0.54/5.27 GB
+[2026-06-24 11:56:27]   step 01050/2836 loss 31.2470 enc 5.4599 align 5.1574 ling 40.3558 spd 2.96 samp/s  gpu 0.69/5.27 GB
+[2026-06-24 11:56:38]   step 01060/2836 loss 31.1577 enc 5.4467 align 5.1422 ling 40.4359 spd 2.95 samp/s  gpu 0.54/5.27 GB
+[2026-06-24 11:56:42]   step 01070/2836 loss 31.1661 enc 5.4444 align 5.1444 ling 40.1328 spd 2.96 samp/s  gpu 0.69/5.27 GB
+[2026-06-24 11:56:48]   step 01080/2836 loss 31.2698 enc 5.4564 align 5.1627 ling 39.8570 spd 2.96 samp/s  gpu 0.54/5.27 GB
+[2026-06-24 11:56:55]   step 01090/2836 loss 31.2821 enc 5.4472 align 5.1670 ling 39.5688 spd 2.96 samp/s  gpu 0.69/5.27 GB
+[2026-06-24 11:57:02]   step 01100/2836 loss 31.0394 enc 5.4127 align 5.1253 ling 39.3350 spd 2.96 samp/s  gpu 0.54/5.27 GB
+[2026-06-24 11:57:08]   step 01110/2836 loss 30.9176 enc 5.3922 align 5.1051 ling 39.3732 spd 2.96 samp/s  gpu 0.69/5.27 GB
+[2026-06-24 11:57:15]   step 01120/2836 loss 30.9231 enc 5.3921 align 5.1062 ling 39.0161 spd 2.96 samp/s  gpu 0.54/5.27 GB
+[2026-06-24 11:57:23]   step 01130/2836 loss 31.0408 enc 5.4123 align 5.1257 ling 38.9945 spd 2.96 samp/s  gpu 0.69/5.27 GB
+[2026-06-24 11:57:28]   step 01140/2836 loss 31.0272 enc 5.4067 align 5.1241 ling 38.5664 spd 2.96 samp/s  gpu 0.54/5.27 GB
+[2026-06-24 11:57:34]   step 01150/2836 loss 31.0152 enc 5.4180 align 5.1194 ling 39.2239 spd 2.97 samp/s  gpu 0.69/5.27 GB
+[2026-06-24 11:57:41]   step 01160/2836 loss 30.8630 enc 5.3914 align 5.0943 ling 39.4853 spd 2.97 samp/s  gpu 0.54/5.27 GB
+[2026-06-24 11:57:47]   step 01170/2836 loss 31.0257 enc 5.4179 align 5.1216 ling 38.9569 spd 2.97 samp/s  gpu 0.69/5.27 GB
+[2026-06-24 11:57:57]   step 01180/2836 loss 30.9961 enc 5.4052 align 5.1182 ling 39.0090 spd 2.96 samp/s  gpu 0.54/5.27 GB
+[2026-06-24 11:58:02]   step 01190/2836 loss 31.0345 enc 5.4222 align 5.1225 ling 38.8563 spd 2.96 samp/s  gpu 0.69/5.27 GB
+[2026-06-24 11:58:08]   step 01200/2836 loss 30.8652 enc 5.3956 align 5.0939 ling 39.3923 spd 2.97 samp/s  gpu 0.54/5.27 GB
+[2026-06-24 11:58:15]   step 01210/2836 loss 31.1831 enc 5.4396 align 5.1487 ling 39.7216 spd 2.96 samp/s  gpu 0.69/5.27 GB
+[2026-06-24 11:58:23]   step 01220/2836 loss 31.1041 enc 5.4319 align 5.1344 ling 39.7243 spd 2.96 samp/s  gpu 0.54/5.27 GB
+[2026-06-24 11:58:29]   step 01230/2836 loss 31.2551 enc 5.4510 align 5.1608 ling 40.3879 spd 2.96 samp/s  gpu 0.69/5.27 GB
+[2026-06-24 11:58:36]   step 01240/2836 loss 31.2903 enc 5.4586 align 5.1663 ling 40.8154 spd 2.96 samp/s  gpu 0.54/5.27 GB
+[2026-06-24 11:58:44]   step 01250/2836 loss 31.2591 enc 5.4454 align 5.1627 ling 40.4619 spd 2.96 samp/s  gpu 0.69/5.27 GB
+[2026-06-24 11:58:49]   step 01260/2836 loss 30.9052 enc 5.3922 align 5.1026 ling 40.5432 spd 2.96 samp/s  gpu 0.54/5.27 GB
+[2026-06-24 11:58:58]   step 01270/2836 loss 30.7671 enc 5.3724 align 5.0789 ling 39.8160 spd 2.95 samp/s  gpu 0.69/5.27 GB
+[2026-06-24 11:59:03]   step 01280/2836 loss 30.6565 enc 5.3548 align 5.0603 ling 39.8705 spd 2.96 samp/s  gpu 0.54/5.27 GB
+[2026-06-24 11:59:12]   step 01290/2836 loss 30.6395 enc 5.3493 align 5.0580 ling 40.3900 spd 2.95 samp/s  gpu 0.69/5.27 GB
+[2026-06-24 11:59:21]   step 01300/2836 loss 30.9145 enc 5.3775 align 5.1074 ling 41.0182 spd 2.95 samp/s  gpu 0.54/5.27 GB
+[2026-06-24 11:59:26]   step 01310/2836 loss 30.9608 enc 5.3837 align 5.1154 ling 40.4763 spd 2.95 samp/s  gpu 0.69/5.27 GB
+[2026-06-24 11:59:33]   step 01320/2836 loss 30.7809 enc 5.3486 align 5.0864 ling 40.4400 spd 2.95 samp/s  gpu 0.54/5.27 GB
+[2026-06-24 11:59:38]   step 01330/2836 loss 30.8285 enc 5.3607 align 5.0936 ling 40.4394 spd 2.96 samp/s  gpu 0.69/5.27 GB
+[2026-06-24 11:59:47]   step 01340/2836 loss 30.8933 enc 5.3648 align 5.1057 ling 40.3189 spd 2.95 samp/s  gpu 0.54/5.27 GB
+[2026-06-24 11:59:54]   step 01350/2836 loss 30.8275 enc 5.3568 align 5.0941 ling 39.9142 spd 2.95 samp/s  gpu 0.69/5.27 GB
+[2026-06-24 12:00:01]   step 01360/2836 loss 30.9332 enc 5.3682 align 5.1130 ling 40.0660 spd 2.95 samp/s  gpu 0.54/5.27 GB
+[2026-06-24 12:00:08]   step 01370/2836 loss 30.7279 enc 5.3399 align 5.0776 ling 40.2715 spd 2.95 samp/s  gpu 0.69/5.27 GB
+[2026-06-24 12:00:15]   step 01380/2836 loss 30.5505 enc 5.3051 align 5.0491 ling 39.9488 spd 2.95 samp/s  gpu 0.54/5.27 GB
+[2026-06-24 12:00:21]   step 01390/2836 loss 30.4244 enc 5.3005 align 5.0248 ling 39.7221 spd 2.95 samp/s  gpu 0.69/5.27 GB
+[2026-06-24 12:00:28]   step 01400/2836 loss 30.5694 enc 5.3172 align 5.0504 ling 39.9665 spd 2.95 samp/s  gpu 0.54/5.27 GB
+[2026-06-24 12:00:37]   step 01410/2836 loss 30.6619 enc 5.3280 align 5.0668 ling 40.3217 spd 2.94 samp/s  gpu 0.69/5.27 GB
+[2026-06-24 12:00:43]   step 01420/2836 loss 30.5016 enc 5.3035 align 5.0396 ling 40.0000 spd 2.95 samp/s  gpu 0.54/5.27 GB
+[2026-06-24 12:00:50]   step 01430/2836 loss 30.2029 enc 5.2635 align 4.9879 ling 39.6996 spd 2.94 samp/s  gpu 0.69/5.27 GB
+[2026-06-24 12:00:58]   step 01440/2836 loss 30.1364 enc 5.2539 align 4.9765 ling 39.5981 spd 2.94 samp/s  gpu 0.54/5.27 GB
+[2026-06-24 12:01:04]   step 01450/2836 loss 30.0008 enc 5.2337 align 4.9534 ling 39.6030 spd 2.94 samp/s  gpu 0.69/5.27 GB
+[2026-06-24 12:01:12]   step 01460/2836 loss 29.7215 enc 5.1967 align 4.9050 ling 40.0148 spd 2.94 samp/s  gpu 0.54/5.27 GB
+[2026-06-24 12:01:17]   step 01470/2836 loss 29.7284 enc 5.2051 align 4.9047 ling 40.0432 spd 2.95 samp/s  gpu 0.69/5.27 GB
+[2026-06-24 12:01:24]   step 01480/2836 loss 29.8033 enc 5.2238 align 4.9159 ling 39.5900 spd 2.94 samp/s  gpu 0.54/5.27 GB
+[2026-06-24 12:01:30]   step 01490/2836 loss 29.9542 enc 5.2407 align 4.9427 ling 39.1441 spd 2.95 samp/s  gpu 0.69/5.27 GB
+[2026-06-24 12:01:36]   step 01500/2836 loss 30.2034 enc 5.2878 align 4.9831 ling 38.8004 spd 2.95 samp/s  gpu 0.54/5.27 GB
+[2026-06-24 12:01:44]   step 01510/2836 loss 30.1567 enc 5.2863 align 4.9741 ling 38.7136 spd 2.95 samp/s  gpu 0.69/5.27 GB
+[2026-06-24 12:01:49]   step 01520/2836 loss 30.4082 enc 5.3121 align 5.0192 ling 38.8631 spd 2.95 samp/s  gpu 0.54/5.27 GB
+[2026-06-24 12:01:56]   step 01530/2836 loss 30.4356 enc 5.3129 align 5.0245 ling 38.6501 spd 2.95 samp/s  gpu 0.69/5.27 GB
+[2026-06-24 12:02:01]   step 01540/2836 loss 30.0898 enc 5.2607 align 4.9658 ling 38.6772 spd 2.96 samp/s  gpu 0.54/5.27 GB
+[2026-06-24 12:02:09]   step 01550/2836 loss 30.3659 enc 5.2986 align 5.0134 ling 38.8768 spd 2.95 samp/s  gpu 0.69/5.27 GB
+[2026-06-24 12:02:14]   step 01560/2836 loss 30.3639 enc 5.3012 align 5.0125 ling 39.1686 spd 2.96 samp/s  gpu 0.54/5.27 GB
+[2026-06-24 12:02:21]   step 01570/2836 loss 30.2164 enc 5.2877 align 4.9857 ling 38.6974 spd 2.96 samp/s  gpu 0.69/5.27 GB
+[2026-06-24 12:02:26]   step 01580/2836 loss 30.0098 enc 5.2634 align 4.9493 ling 38.5475 spd 2.96 samp/s  gpu 0.54/5.27 GB
+[2026-06-24 12:02:34]   step 01590/2836 loss 30.1730 enc 5.2923 align 4.9762 ling 38.3688 spd 2.96 samp/s  gpu 0.69/5.27 GB
+[2026-06-24 12:02:41]   step 01600/2836 loss 30.3682 enc 5.3202 align 5.0096 ling 38.4007 spd 2.96 samp/s  gpu 0.54/5.27 GB
+[2026-06-24 12:02:47]   step 01610/2836 loss 30.2406 enc 5.2889 align 4.9903 ling 38.5230 spd 2.96 samp/s  gpu 0.69/5.27 GB
+[2026-06-24 12:02:53]   step 01620/2836 loss 30.1032 enc 5.2830 align 4.9641 ling 38.8728 spd 2.96 samp/s  gpu 0.54/5.27 GB
+[2026-06-24 12:03:00]   step 01630/2836 loss 30.4440 enc 5.3307 align 5.0227 ling 39.2741 spd 2.96 samp/s  gpu 0.69/5.27 GB
+[2026-06-24 12:03:07]   step 01640/2836 loss 30.3191 enc 5.3075 align 5.0023 ling 38.8509 spd 2.96 samp/s  gpu 0.54/5.27 GB
+[2026-06-24 12:03:13]   step 01650/2836 loss 30.7602 enc 5.3679 align 5.0785 ling 39.4354 spd 2.96 samp/s  gpu 0.69/5.27 GB
+[2026-06-24 12:03:22]   step 01660/2836 loss 30.4434 enc 5.3198 align 5.0247 ling 39.3088 spd 2.95 samp/s  gpu 0.54/5.27 GB
+[2026-06-24 12:03:28]   step 01670/2836 loss 30.6279 enc 5.3457 align 5.0564 ling 39.1782 spd 2.96 samp/s  gpu 0.69/5.27 GB
+[2026-06-24 12:03:34]   step 01680/2836 loss 30.6683 enc 5.3501 align 5.0636 ling 39.2975 spd 2.96 samp/s  gpu 0.54/5.27 GB
+[2026-06-24 12:03:41]   step 01690/2836 loss 30.5469 enc 5.3349 align 5.0424 ling 39.2364 spd 2.96 samp/s  gpu 0.69/5.27 GB
+[2026-06-24 12:03:48]   step 01700/2836 loss 30.4076 enc 5.3174 align 5.0180 ling 38.9515 spd 2.96 samp/s  gpu 0.54/5.27 GB
+[2026-06-24 12:03:56]   step 01710/2836 loss 30.1691 enc 5.2890 align 4.9760 ling 38.8307 spd 2.96 samp/s  gpu 0.69/5.27 GB
+[2026-06-24 12:04:04]   step 01720/2836 loss 30.3112 enc 5.3014 align 5.0020 ling 38.9343 spd 2.95 samp/s  gpu 0.54/5.27 GB
+[2026-06-24 12:04:09]   step 01730/2836 loss 30.2716 enc 5.2870 align 4.9969 ling 38.9466 spd 2.96 samp/s  gpu 0.69/5.27 GB
+[2026-06-24 12:04:17]   step 01740/2836 loss 30.1722 enc 5.2665 align 4.9811 ling 38.6683 spd 2.95 samp/s  gpu 0.54/5.27 GB
+[2026-06-24 12:04:24]   step 01750/2836 loss 30.0287 enc 5.2317 align 4.9594 ling 38.4779 spd 2.95 samp/s  gpu 0.69/5.27 GB
+[2026-06-24 12:04:31]   step 01760/2836 loss 29.9301 enc 5.2050 align 4.9450 ling 38.1226 spd 2.95 samp/s  gpu 0.54/5.27 GB
+[2026-06-24 12:04:37]   step 01770/2836 loss 29.7917 enc 5.1843 align 4.9215 ling 38.2424 spd 2.95 samp/s  gpu 0.69/5.27 GB
+[2026-06-24 12:04:44]   step 01780/2836 loss 29.8359 enc 5.1902 align 4.9292 ling 38.1149 spd 2.95 samp/s  gpu 0.54/5.27 GB
+[2026-06-24 12:04:50]   step 01790/2836 loss 30.0019 enc 5.2166 align 4.9571 ling 38.2112 spd 2.95 samp/s  gpu 0.69/5.27 GB
+[2026-06-24 12:04:57]   step 01800/2836 loss 29.8857 enc 5.1977 align 4.9376 ling 37.1926 spd 2.95 samp/s  gpu 0.54/5.27 GB
+[2026-06-24 12:05:01]   step 01810/2836 loss 29.5113 enc 5.1452 align 4.8732 ling 37.3056 spd 2.96 samp/s  gpu 0.69/5.27 GB
+[2026-06-24 12:05:07]   step 01820/2836 loss 29.7068 enc 5.1814 align 4.9051 ling 37.1987 spd 2.96 samp/s  gpu 0.54/5.27 GB
+[2026-06-24 12:05:14]   step 01830/2836 loss 30.0444 enc 5.2480 align 4.9593 ling 37.6027 spd 2.96 samp/s  gpu 0.69/5.27 GB
+[2026-06-24 12:05:22]   step 01840/2836 loss 29.8425 enc 5.2158 align 4.9253 ling 37.8535 spd 2.96 samp/s  gpu 0.54/5.27 GB
+[2026-06-24 12:05:28]   step 01850/2836 loss 30.0664 enc 5.2475 align 4.9638 ling 38.4463 spd 2.96 samp/s  gpu 0.69/5.27 GB
+[2026-06-24 12:05:37]   step 01860/2836 loss 29.9697 enc 5.2336 align 4.9472 ling 38.7089 spd 2.96 samp/s  gpu 0.54/5.27 GB
+[2026-06-24 12:05:44]   step 01870/2836 loss 29.7319 enc 5.1966 align 4.9071 ling 38.8759 spd 2.96 samp/s  gpu 0.69/5.27 GB
+[2026-06-24 12:05:52]   step 01880/2836 loss 29.9744 enc 5.2347 align 4.9480 ling 38.7319 spd 2.95 samp/s  gpu 0.54/5.27 GB
+[2026-06-24 12:05:58]   step 01890/2836 loss 29.8693 enc 5.2130 align 4.9313 ling 38.5930 spd 2.95 samp/s  gpu 0.69/5.27 GB
+[2026-06-24 12:06:05]   step 01900/2836 loss 29.7391 enc 5.1860 align 4.9106 ling 39.0751 spd 2.95 samp/s  gpu 0.54/5.27 GB
+[2026-06-24 12:06:10]   step 01910/2836 loss 29.7509 enc 5.1902 align 4.9121 ling 38.8317 spd 2.96 samp/s  gpu 0.69/5.27 GB
+[2026-06-24 12:06:17]   step 01920/2836 loss 29.7457 enc 5.1910 align 4.9109 ling 39.0599 spd 2.96 samp/s  gpu 0.54/5.27 GB
+[2026-06-24 12:06:25]   step 01930/2836 loss 29.8180 enc 5.2085 align 4.9219 ling 38.7493 spd 2.95 samp/s  gpu 0.69/5.27 GB
+[2026-06-24 12:06:32]   step 01940/2836 loss 29.6221 enc 5.1671 align 4.8910 ling 38.4382 spd 2.95 samp/s  gpu 0.54/5.27 GB
+[2026-06-24 12:06:38]   step 01950/2836 loss 29.5217 enc 5.1513 align 4.8741 ling 38.4338 spd 2.96 samp/s  gpu 0.69/5.27 GB
+[2026-06-24 12:06:45]   step 01960/2836 loss 29.6528 enc 5.1669 align 4.8972 ling 39.2611 spd 2.95 samp/s  gpu 0.54/5.27 GB
+[2026-06-24 12:06:53]   step 01970/2836 loss 29.6133 enc 5.1532 align 4.8920 ling 39.3146 spd 2.95 samp/s  gpu 0.69/5.27 GB
+[2026-06-24 12:07:00]   step 01980/2836 loss 29.3291 enc 5.1175 align 4.8423 ling 39.4038 spd 2.95 samp/s  gpu 0.54/5.27 GB
+[2026-06-24 12:07:06]   step 01990/2836 loss 29.4416 enc 5.1425 align 4.8598 ling 39.2395 spd 2.95 samp/s  gpu 0.69/5.27 GB
+[2026-06-24 12:07:11]   step 02000/2836 loss 29.5698 enc 5.1501 align 4.8839 ling 39.6186 spd 2.96 samp/s  gpu 0.54/5.27 GB
+[2026-06-24 12:07:20]   step 02010/2836 loss 29.5469 enc 5.1283 align 4.8837 ling 39.8998 spd 2.95 samp/s  gpu 0.69/5.27 GB
+[2026-06-24 12:07:25]   step 02020/2836 loss 29.2338 enc 5.0776 align 4.8312 ling 39.2228 spd 2.96 samp/s  gpu 0.54/5.27 GB
+[2026-06-24 12:07:32]   step 02030/2836 loss 29.0699 enc 5.0593 align 4.8021 ling 39.6610 spd 2.96 samp/s  gpu 0.69/5.27 GB
+[2026-06-24 12:07:38]   step 02040/2836 loss 28.9638 enc 5.0440 align 4.7840 ling 39.9668 spd 2.96 samp/s  gpu 0.54/5.27 GB
+[2026-06-24 12:07:45]   step 02050/2836 loss 28.9210 enc 5.0323 align 4.7777 ling 39.5033 spd 2.96 samp/s  gpu 0.69/5.27 GB
+[2026-06-24 12:07:51]   step 02060/2836 loss 29.0541 enc 5.0589 align 4.7990 ling 40.0526 spd 2.96 samp/s  gpu 0.54/5.27 GB
+[2026-06-24 12:07:57]   step 02070/2836 loss 29.2316 enc 5.0836 align 4.8296 ling 39.9773 spd 2.96 samp/s  gpu 0.69/5.27 GB
+[2026-06-24 12:08:05]   step 02080/2836 loss 29.2949 enc 5.0833 align 4.8423 ling 40.1946 spd 2.96 samp/s  gpu 0.54/5.27 GB
+[2026-06-24 12:08:12]   step 02090/2836 loss 29.2786 enc 5.0750 align 4.8407 ling 40.5991 spd 2.96 samp/s  gpu 0.69/5.27 GB
+[2026-06-24 12:08:19]   step 02100/2836 loss 29.2938 enc 5.0794 align 4.8429 ling 40.0007 spd 2.96 samp/s  gpu 0.54/5.27 GB
+[2026-06-24 12:08:27]   step 02110/2836 loss 29.5106 enc 5.1110 align 4.8799 ling 40.0291 spd 2.95 samp/s  gpu 0.69/5.27 GB
+[2026-06-24 12:08:35]   step 02120/2836 loss 29.3572 enc 5.0780 align 4.8558 ling 40.1739 spd 2.95 samp/s  gpu 0.54/5.27 GB
+[2026-06-24 12:08:43]   step 02130/2836 loss 29.3001 enc 5.0838 align 4.8433 ling 39.8696 spd 2.95 samp/s  gpu 0.69/5.27 GB
+[2026-06-24 12:08:51]   step 02140/2836 loss 29.5176 enc 5.1126 align 4.8810 ling 40.0925 spd 2.95 samp/s  gpu 0.54/5.27 GB
+[2026-06-24 12:08:57]   step 02150/2836 loss 29.6159 enc 5.1245 align 4.8983 ling 40.2128 spd 2.95 samp/s  gpu 0.69/5.27 GB
+[2026-06-24 12:09:04]   step 02160/2836 loss 29.7294 enc 5.1626 align 4.9134 ling 40.1012 spd 2.95 samp/s  gpu 0.54/5.27 GB
+[2026-06-24 12:09:10]   step 02170/2836 loss 29.5147 enc 5.1209 align 4.8788 ling 39.3556 spd 2.95 samp/s  gpu 0.69/5.27 GB
+[2026-06-24 12:09:17]   step 02180/2836 loss 29.4164 enc 5.1012 align 4.8630 ling 39.3578 spd 2.95 samp/s  gpu 0.54/5.27 GB
+[2026-06-24 12:09:24]   step 02190/2836 loss 29.1612 enc 5.0579 align 4.8207 ling 39.4563 spd 2.95 samp/s  gpu 0.69/5.27 GB
+[2026-06-24 12:09:29]   step 02200/2836 loss 28.9491 enc 5.0246 align 4.7849 ling 39.1444 spd 2.95 samp/s  gpu 0.54/5.27 GB
+[2026-06-24 12:09:35]   step 02210/2836 loss 28.6859 enc 4.9862 align 4.7399 ling 38.8677 spd 2.95 samp/s  gpu 0.69/5.27 GB
+[2026-06-24 12:09:42]   step 02220/2836 loss 29.0309 enc 5.0353 align 4.7991 ling 39.6124 spd 2.95 samp/s  gpu 0.54/5.27 GB
+[2026-06-24 12:09:47]   step 02230/2836 loss 29.1144 enc 5.0572 align 4.8114 ling 39.6605 spd 2.96 samp/s  gpu 0.69/5.27 GB
+[2026-06-24 12:09:54]   step 02240/2836 loss 29.0164 enc 5.0350 align 4.7963 ling 39.4473 spd 2.96 samp/s  gpu 0.54/5.27 GB
+[2026-06-24 12:10:00]   step 02250/2836 loss 29.0700 enc 5.0558 align 4.8028 ling 40.0648 spd 2.96 samp/s  gpu 0.69/5.27 GB
+[2026-06-24 12:10:04]   step 02260/2836 loss 28.9843 enc 5.0397 align 4.7889 ling 39.4101 spd 2.96 samp/s  gpu 0.54/5.27 GB
+[2026-06-24 12:10:12]   step 02270/2836 loss 28.8793 enc 5.0229 align 4.7713 ling 39.7451 spd 2.96 samp/s  gpu 0.69/5.27 GB
+[2026-06-24 12:10:18]   step 02280/2836 loss 28.8753 enc 5.0143 align 4.7722 ling 40.3444 spd 2.96 samp/s  gpu 0.54/5.27 GB
+[2026-06-24 12:10:23]   step 02290/2836 loss 28.5620 enc 4.9640 align 4.7196 ling 38.9945 spd 2.96 samp/s  gpu 0.69/5.27 GB
+[2026-06-24 12:10:31]   step 02300/2836 loss 28.6122 enc 4.9812 align 4.7262 ling 38.7040 spd 2.96 samp/s  gpu 0.54/5.27 GB
+[2026-06-24 12:10:40]   step 02310/2836 loss 28.5340 enc 4.9596 align 4.7149 ling 38.6338 spd 2.96 samp/s  gpu 0.69/5.27 GB
+[2026-06-24 12:10:44]   step 02320/2836 loss 28.3988 enc 4.9460 align 4.6906 ling 38.7867 spd 2.96 samp/s  gpu 0.54/5.27 GB
+[2026-06-24 12:10:51]   step 02330/2836 loss 28.4890 enc 4.9537 align 4.7071 ling 38.6493 spd 2.96 samp/s  gpu 0.69/5.27 GB
+[2026-06-24 12:10:57]   step 02340/2836 loss 28.4881 enc 4.9586 align 4.7059 ling 38.7396 spd 2.96 samp/s  gpu 0.54/5.27 GB
+[2026-06-24 12:11:02]   step 02350/2836 loss 28.4510 enc 4.9613 align 4.6979 ling 38.7966 spd 2.97 samp/s  gpu 0.69/5.27 GB
+[2026-06-24 12:11:08]   step 02360/2836 loss 28.4378 enc 4.9531 align 4.6969 ling 39.1851 spd 2.97 samp/s  gpu 0.54/5.27 GB
+[2026-06-24 12:11:16]   step 02370/2836 loss 28.5759 enc 4.9693 align 4.7213 ling 38.9345 spd 2.97 samp/s  gpu 0.69/5.27 GB
+[2026-06-24 12:11:23]   step 02380/2836 loss 28.9708 enc 5.0319 align 4.7878 ling 38.9614 spd 2.97 samp/s  gpu 0.54/5.27 GB
+[2026-06-24 12:11:31]   step 02390/2836 loss 29.1135 enc 5.0521 align 4.8123 ling 39.2619 spd 2.96 samp/s  gpu 0.69/5.27 GB
+[2026-06-24 12:11:39]   step 02400/2836 loss 29.2185 enc 5.0659 align 4.8305 ling 39.3611 spd 2.96 samp/s  gpu 0.54/5.27 GB
+[2026-06-24 12:11:48]   step 02410/2836 loss 28.8720 enc 5.0122 align 4.7720 ling 38.9421 spd 2.96 samp/s  gpu 0.69/5.27 GB
+[2026-06-24 12:11:54]   step 02420/2836 loss 29.0996 enc 5.0460 align 4.8107 ling 38.8065 spd 2.96 samp/s  gpu 0.54/5.27 GB
+[2026-06-24 12:12:00]   step 02430/2836 loss 29.1139 enc 5.0536 align 4.8121 ling 38.5674 spd 2.96 samp/s  gpu 0.69/5.27 GB
+[2026-06-24 12:12:05]   step 02440/2836 loss 28.9997 enc 5.0485 align 4.7902 ling 38.2981 spd 2.96 samp/s  gpu 0.54/5.27 GB
+[2026-06-24 12:12:13]   step 02450/2836 loss 29.0030 enc 5.0564 align 4.7893 ling 39.1380 spd 2.96 samp/s  gpu 0.69/5.27 GB
+[2026-06-24 12:12:20]   step 02460/2836 loss 28.9844 enc 5.0424 align 4.7884 ling 38.8151 spd 2.96 samp/s  gpu 0.54/5.27 GB
+[2026-06-24 12:12:26]   step 02470/2836 loss 29.1565 enc 5.0690 align 4.8175 ling 38.8433 spd 2.96 samp/s  gpu 0.69/5.27 GB
+[2026-06-24 12:12:32]   step 02480/2836 loss 29.0481 enc 5.0529 align 4.7990 ling 39.3373 spd 2.96 samp/s  gpu 0.54/5.27 GB
+[2026-06-24 12:12:37]   step 02490/2836 loss 29.1934 enc 5.0713 align 4.8244 ling 39.4732 spd 2.97 samp/s  gpu 0.69/5.27 GB
+[2026-06-24 12:12:45]   step 02500/2836 loss 29.2840 enc 5.0843 align 4.8399 ling 39.8419 spd 2.96 samp/s  gpu 0.54/5.27 GB
+[2026-06-24 12:12:54]   step 02510/2836 loss 29.1732 enc 5.0555 align 4.8235 ling 40.0496 spd 2.96 samp/s  gpu 0.69/5.27 GB
+[2026-06-24 12:13:01]   step 02520/2836 loss 29.5859 enc 5.1232 align 4.8925 ling 39.3369 spd 2.96 samp/s  gpu 0.54/5.27 GB
+[2026-06-24 12:13:08]   step 02530/2836 loss 29.3517 enc 5.0707 align 4.8562 ling 39.1942 spd 2.96 samp/s  gpu 0.69/5.27 GB
+[2026-06-24 12:13:14]   step 02540/2836 loss 29.3092 enc 5.0690 align 4.8480 ling 38.9856 spd 2.96 samp/s  gpu 0.54/5.27 GB
+[2026-06-24 12:13:20]   step 02550/2836 loss 28.8465 enc 5.0003 align 4.7692 ling 38.4638 spd 2.96 samp/s  gpu 0.69/5.27 GB
+[2026-06-24 12:13:28]   step 02560/2836 loss 28.9610 enc 5.0221 align 4.7878 ling 38.5069 spd 2.96 samp/s  gpu 0.54/5.27 GB
+[2026-06-24 12:13:33]   step 02570/2836 loss 29.1669 enc 5.0571 align 4.8220 ling 38.2870 spd 2.96 samp/s  gpu 0.69/5.27 GB
+[2026-06-24 12:13:41]   step 02580/2836 loss 29.2139 enc 5.0638 align 4.8300 ling 38.2863 spd 2.96 samp/s  gpu 0.54/5.27 GB
+[2026-06-24 12:13:49]   step 02590/2836 loss 29.3390 enc 5.0881 align 4.8502 ling 38.4053 spd 2.96 samp/s  gpu 0.69/5.27 GB
+[2026-06-24 12:13:56]   step 02600/2836 loss 29.3734 enc 5.0993 align 4.8548 ling 38.2912 spd 2.96 samp/s  gpu 0.54/5.27 GB
+[2026-06-24 12:14:05]   step 02610/2836 loss 29.0850 enc 5.0557 align 4.8058 ling 38.2443 spd 2.95 samp/s  gpu 0.69/5.27 GB
+[2026-06-24 12:14:11]   step 02620/2836 loss 28.8901 enc 5.0360 align 4.7708 ling 38.2838 spd 2.96 samp/s  gpu 0.54/5.27 GB
+[2026-06-24 12:14:19]   step 02630/2836 loss 28.9137 enc 5.0555 align 4.7716 ling 38.1850 spd 2.95 samp/s  gpu 0.69/5.27 GB
+[2026-06-24 12:14:25]   step 02640/2836 loss 28.8423 enc 5.0427 align 4.7599 ling 38.1412 spd 2.95 samp/s  gpu 0.54/5.27 GB
+[2026-06-24 12:14:31]   step 02650/2836 loss 28.7878 enc 5.0280 align 4.7520 ling 38.6997 spd 2.96 samp/s  gpu 0.69/5.27 GB
+[2026-06-24 12:14:38]   step 02660/2836 loss 28.9366 enc 5.0357 align 4.7802 ling 38.4414 spd 2.96 samp/s  gpu 0.54/5.27 GB
+[2026-06-24 12:14:44]   step 02670/2836 loss 29.2654 enc 5.0702 align 4.8390 ling 39.2452 spd 2.96 samp/s  gpu 0.69/5.27 GB
+[2026-06-24 12:14:52]   step 02680/2836 loss 29.1905 enc 5.0575 align 4.8266 ling 39.1153 spd 2.96 samp/s  gpu 0.54/5.27 GB
+[2026-06-24 12:14:57]   step 02690/2836 loss 29.2159 enc 5.0539 align 4.8324 ling 39.5669 spd 2.96 samp/s  gpu 0.69/5.27 GB
+[2026-06-24 12:15:07]   step 02700/2836 loss 29.2826 enc 5.0664 align 4.8433 ling 40.1189 spd 2.95 samp/s  gpu 0.54/5.27 GB
+[2026-06-24 12:15:13]   step 02710/2836 loss 29.1106 enc 5.0373 align 4.8147 ling 39.8575 spd 2.95 samp/s  gpu 0.69/5.27 GB
+[2026-06-24 12:15:19]   step 02720/2836 loss 29.4927 enc 5.0958 align 4.8794 ling 39.2820 spd 2.96 samp/s  gpu 0.54/5.27 GB
+[2026-06-24 12:15:27]   step 02730/2836 loss 29.4021 enc 5.0860 align 4.8632 ling 39.1673 spd 2.95 samp/s  gpu 0.69/5.27 GB
+[2026-06-24 12:15:31]   step 02740/2836 loss 29.2290 enc 5.0571 align 4.8344 ling 39.1789 spd 2.96 samp/s  gpu 0.54/5.27 GB
+[2026-06-24 12:15:38]   step 02750/2836 loss 29.0775 enc 5.0336 align 4.8088 ling 38.9243 spd 2.96 samp/s  gpu 0.69/5.27 GB
+[2026-06-24 12:15:46]   step 02760/2836 loss 29.1656 enc 5.0400 align 4.8251 ling 38.5600 spd 2.96 samp/s  gpu 0.54/5.27 GB
+[2026-06-24 12:15:52]   step 02770/2836 loss 29.1340 enc 5.0408 align 4.8186 ling 38.7045 spd 2.96 samp/s  gpu 0.69/5.27 GB
+[2026-06-24 12:15:59]   step 02780/2836 loss 29.0157 enc 5.0351 align 4.7961 ling 39.2105 spd 2.96 samp/s  gpu 0.54/5.27 GB
+[2026-06-24 12:16:06]   step 02790/2836 loss 29.0268 enc 5.0348 align 4.7984 ling 39.2411 spd 2.96 samp/s  gpu 0.69/5.27 GB
+[2026-06-24 12:16:13]   step 02800/2836 loss 29.1230 enc 5.0457 align 4.8155 ling 39.1915 spd 2.96 samp/s  gpu 0.54/5.27 GB
+[2026-06-24 12:16:21]   step 02810/2836 loss 28.8729 enc 5.0031 align 4.7740 ling 39.2824 spd 2.95 samp/s  gpu 0.69/5.27 GB
+[2026-06-24 12:16:26]   step 02820/2836 loss 28.8474 enc 4.9998 align 4.7695 ling 39.2549 spd 2.96 samp/s  gpu 0.54/5.27 GB
+[2026-06-24 12:16:32]   step 02830/2836 loss 28.9602 enc 5.0111 align 4.7898 ling 39.9868 spd 2.96 samp/s  gpu 0.69/5.27 GB
+[2026-06-24 12:16:37]   [VAL] Running validation ...
+[2026-06-24 12:18:24]   [VAL] 540/540 samples evaluated...
+[2026-06-24 12:18:25]   [VAL] Epoch 001  WER = 86.70%  (best = 86.70%)  *** BEST WER ***
+[2026-06-24 12:18:25] ────────────────────────────────────────────────────────────────────────
+[2026-06-24 12:18:25] EPOCH 001/80 DONE loss 37.4337 enc 8.8888 align 5.7090 ling 39.1099 time 31m56s total 00h31m  gpu 0.54/5.27 GB  *** NEW BEST LOSS ***
+[2026-06-24 12:18:25] ────────────────────────────────────────────────────────────────────────
+[2026-06-24 12:18:25] [EPOCH 002/80] lr=4.06e-05  ling_weight=0.000
+[2026-06-24 12:18:42]   step 00010/2836 loss 28.2876 enc 5.1223 align 4.6330 ling 35.3268 spd 1.20 samp/s  gpu 0.69/3.47 GB
+[2026-06-24 12:18:53]   step 00020/2836 loss 28.2621 enc 5.0729 align 4.6378 ling 36.3884 spd 1.41 samp/s  gpu 0.54/3.66 GB
+[2026-06-24 12:19:27]   step 00030/2836 loss 28.2098 enc 5.0400 align 4.6340 ling 37.7050 spd 0.97 samp/s  gpu 0.69/3.66 GB
+[2026-06-24 12:20:01]   step 00040/2836 loss 28.2247 enc 5.0127 align 4.6424 ling 37.9966 spd 0.83 samp/s  gpu 0.54/3.66 GB
+[2026-06-24 12:20:32]   step 00050/2836 loss 28.3254 enc 4.9987 align 4.6654 ling 37.7413 spd 0.78 samp/s  gpu 0.69/3.88 GB
+[2026-06-24 12:20:57]   step 00060/2836 loss 28.1694 enc 4.9503 align 4.6438 ling 38.4379 spd 0.79 samp/s  gpu 0.54/3.88 GB
+[2026-06-24 12:21:42]   step 00070/2836 loss 28.2137 enc 4.9388 align 4.6550 ling 38.7399 spd 0.71 samp/s  gpu 0.69/3.88 GB
+[2026-06-24 12:22:35]   step 00080/2836 loss 28.2395 enc 4.9305 align 4.6618 ling 38.1700 spd 0.64 samp/s  gpu 0.54/3.88 GB
+[2026-06-24 12:23:04]   step 00090/2836 loss 28.3650 enc 4.9375 align 4.6855 ling 37.9173 spd 0.64 samp/s  gpu 0.69/3.88 GB
+[2026-06-24 12:23:17]   step 00100/2836 loss 28.3768 enc 4.9361 align 4.6881 ling 38.0160 spd 0.69 samp/s  gpu 0.54/3.88 GB
+[2026-06-24 12:24:28]   step 00110/2836 loss 28.4903 enc 4.9364 align 4.7108 ling 38.0598 spd 0.61 samp/s  gpu 0.69/3.88 GB
+[2026-06-24 12:24:51]   step 00120/2836 loss 28.4402 enc 4.9229 align 4.7035 ling 37.7766 spd 0.62 samp/s  gpu 0.54/4.21 GB
+[2026-06-24 12:25:08]   step 00130/2836 loss 28.5986 enc 4.9417 align 4.7314 ling 38.3059 spd 0.64 samp/s  gpu 0.69/4.21 GB
+[2026-06-24 12:25:43]   step 00140/2836 loss 28.6869 enc 4.9567 align 4.7461 ling 38.3839 spd 0.64 samp/s  gpu 0.54/4.21 GB
+[2026-06-24 12:26:17]   step 00150/2836 loss 28.9066 enc 4.9992 align 4.7815 ling 39.0445 spd 0.63 samp/s  gpu 0.69/4.21 GB
+[2026-06-24 12:26:27]   step 00160/2836 loss 29.3125 enc 5.0580 align 4.8509 ling 38.9861 spd 0.66 samp/s  gpu 0.54/4.21 GB
+[2026-06-24 12:27:45]   step 00170/2836 loss 29.1698 enc 5.0354 align 4.8269 ling 39.0943 spd 0.61 samp/s  gpu 0.69/4.21 GB
+[2026-06-24 12:28:16]   step 00180/2836 loss 29.0823 enc 5.0203 align 4.8124 ling 38.8481 spd 0.61 samp/s  gpu 0.54/4.21 GB
+[2026-06-24 12:28:33]   step 00190/2836 loss 29.2749 enc 5.0566 align 4.8437 ling 38.6586 spd 0.62 samp/s  gpu 0.69/4.21 GB
+[2026-06-24 12:28:52]   step 00200/2836 loss 29.1253 enc 5.0249 align 4.8201 ling 38.9474 spd 0.64 samp/s  gpu 0.54/4.21 GB
+[2026-06-24 12:29:14]   step 00210/2836 loss 29.2742 enc 5.0386 align 4.8471 ling 38.8527 spd 0.65 samp/s  gpu 0.69/4.21 GB
+[2026-06-24 12:30:23]   step 00220/2836 loss 29.0883 enc 5.0094 align 4.8158 ling 38.6852 spd 0.61 samp/s  gpu 0.54/4.21 GB
+[2026-06-24 12:30:44]   step 00230/2836 loss 29.1863 enc 5.0251 align 4.8322 ling 39.0068 spd 0.62 samp/s  gpu 0.69/4.21 GB
+[2026-06-24 12:31:36]   step 00240/2836 loss 29.0336 enc 5.0018 align 4.8064 ling 38.9678 spd 0.61 samp/s  gpu 0.54/4.21 GB
+[2026-06-24 12:31:52]   step 00250/2836 loss 29.2475 enc 5.0359 align 4.8423 ling 39.0509 spd 0.62 samp/s  gpu 0.69/4.21 GB
+[2026-06-24 12:32:14]   step 00260/2836 loss 29.2277 enc 5.0275 align 4.8400 ling 39.1329 spd 0.63 samp/s  gpu 0.54/4.21 GB
+[2026-06-24 12:32:31]   step 00270/2836 loss 29.1787 enc 5.0239 align 4.8310 ling 38.7275 spd 0.64 samp/s  gpu 0.69/4.21 GB
+[2026-06-24 12:32:54]   step 00280/2836 loss 29.0199 enc 5.0068 align 4.8026 ling 38.3218 spd 0.64 samp/s  gpu 0.54/4.21 GB
+[2026-06-24 12:33:19]   step 00290/2836 loss 28.8469 enc 4.9749 align 4.7744 ling 38.3960 spd 0.65 samp/s  gpu 0.69/4.21 GB
+[2026-06-24 12:33:43]   step 00300/2836 loss 29.1993 enc 5.0348 align 4.8329 ling 38.7778 spd 0.65 samp/s  gpu 0.54/4.21 GB
+[2026-06-24 12:34:16]   step 00310/2836 loss 29.0488 enc 5.0225 align 4.8052 ling 38.9364 spd 0.65 samp/s  gpu 0.69/4.71 GB
+[2026-06-24 12:34:51]   step 00320/2836 loss 28.7492 enc 4.9813 align 4.7536 ling 38.7040 spd 0.65 samp/s  gpu 0.54/4.71 GB
+[2026-06-24 12:35:04]   step 00330/2836 loss 28.7665 enc 4.9798 align 4.7573 ling 38.6356 spd 0.66 samp/s  gpu 0.69/4.71 GB
+[2026-06-24 12:35:38]   step 00340/2836 loss 28.5512 enc 4.9372 align 4.7228 ling 38.6054 spd 0.66 samp/s  gpu 0.54/4.71 GB
+[2026-06-24 12:36:21]   step 00350/2836 loss 28.6063 enc 4.9508 align 4.7311 ling 38.9429 spd 0.65 samp/s  gpu 0.69/4.71 GB
+[2026-06-24 12:36:46]   step 00360/2836 loss 28.3013 enc 4.9006 align 4.6802 ling 38.7659 spd 0.65 samp/s  gpu 0.54/4.71 GB
+[2026-06-24 12:37:15]   step 00370/2836 loss 28.6603 enc 4.9548 align 4.7411 ling 38.7314 spd 0.66 samp/s  gpu 0.69/4.71 GB
+[2026-06-24 12:38:02]   step 00380/2836 loss 29.2397 enc 5.0443 align 4.8391 ling 39.6747 spd 0.65 samp/s  gpu 0.54/4.71 GB
+[2026-06-24 12:38:39]   step 00390/2836 loss 28.9318 enc 5.0031 align 4.7857 ling 38.7746 spd 0.64 samp/s  gpu 0.69/4.71 GB
+[2026-06-24 12:39:41]   step 00400/2836 loss 28.8614 enc 4.9931 align 4.7737 ling 38.2837 spd 0.63 samp/s  gpu 0.54/4.71 GB
+[2026-06-24 12:40:02]   step 00410/2836 loss 28.9175 enc 4.9958 align 4.7843 ling 37.6931 spd 0.63 samp/s  gpu 0.69/4.71 GB
+[2026-06-24 12:40:34]   step 00420/2836 loss 28.7993 enc 4.9809 align 4.7637 ling 37.6872 spd 0.63 samp/s  gpu 0.54/4.71 GB
+[2026-06-24 12:40:59]   step 00430/2836 loss 28.8289 enc 5.0198 align 4.7618 ling 37.8527 spd 0.64 samp/s  gpu 0.69/4.71 GB
+[2026-06-24 12:41:09]   step 00440/2836 loss 29.4344 enc 5.1087 align 4.8651 ling 38.4055 spd 0.65 samp/s  gpu 0.54/4.71 GB
+[2026-06-24 12:41:28]   step 00450/2836 loss 29.1891 enc 5.0729 align 4.8232 ling 38.1085 spd 0.65 samp/s  gpu 0.69/4.71 GB
+Terminated

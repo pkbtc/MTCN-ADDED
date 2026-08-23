@@ -343,6 +343,10 @@ class SignVideoDataset(Dataset[dict[str, Any]]):
         resize_size: int = 256,
         crop_size: int = 224,
         filter_oov: bool = False,
+        temporal_mask_p: float = 0.0,
+        temporal_mask_max_len: int = 10,
+        random_erasing_p: float = 0.0,
+        temporal_scale_range: tuple[float, float] = (0.8, 1.2),
     ) -> None:
         self.manifest = Path(manifest)
         all_rows = _read_manifest(self.manifest)
@@ -353,6 +357,10 @@ class SignVideoDataset(Dataset[dict[str, Any]]):
         self.max_frames = max_frames
         self.resize_size = resize_size
         self.crop_size = crop_size
+        self.temporal_mask_p = temporal_mask_p
+        self.temporal_mask_max_len = temporal_mask_max_len
+        self.random_erasing_p = random_erasing_p
+        self.temporal_scale_range = temporal_scale_range
         self.skipped_oov: int = 0
 
         if filter_oov:
@@ -411,6 +419,30 @@ class SignVideoDataset(Dataset[dict[str, Any]]):
                 resize_size=self.resize_size,
                 crop_size=self.crop_size,
             )
+        # ── Temporal masking (SpecAugment-style) ───────────────────────────
+        # Randomly zero-out contiguous blocks of frames to reduce temporal
+        # overfitting and force the model to use context from other frames.
+        if self.train and self.temporal_mask_p > 0 and random.random() < self.temporal_mask_p:
+            T = video.shape[0]
+            if T > 2:
+                max_mask = min(self.temporal_mask_max_len, max(1, T // 4))
+                mask_len = random.randint(1, max_mask)
+                start = random.randint(0, T - mask_len)
+                video[start:start + mask_len] = 0.0
+
+        # ── Random erasing (CutOut-style) ───────────────────────────────
+        # Randomly erase rectangular patches in frames to prevent spatial
+        # co-adaptation and encourage the model to use full spatial context.
+        if self.train and self.random_erasing_p > 0:
+            T, C, H, W = video.shape
+            for t in range(T):
+                if random.random() < self.random_erasing_p:
+                    eh = random.randint(max(1, int(0.02 * H)), max(1, int(0.33 * H)))
+                    ew = random.randint(max(1, int(0.02 * W)), max(1, int(0.33 * W)))
+                    y = random.randint(0, H - eh)
+                    x = random.randint(0, W - ew)
+                    video[t, :, y:y + eh, x:x + ew] = 0.0
+
         glosses = label.strip().split()
         try:
             target = torch.tensor([self.token_to_id[token] for token in glosses], dtype=torch.long)

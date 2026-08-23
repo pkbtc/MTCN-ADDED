@@ -47,11 +47,19 @@ class MTCNetConfig:
     max_cfmr_positions: int = 1024
     max_tcar_kernel: int = 15
     gradient_checkpointing: bool = False
+    # ── Regularisation ─────────────────────────────────────────────────────
+    drop_path_rate: float = 0.1
+    feature_dropout: float = 0.1
     # ── Linguistic decoder (novelty) ───────────────────────────────────────
     num_decoder_layers: int = 2
     linguistic_ctc_weight: float = 1.0
     # ── Backbone ────────────────────────────────────────────────
     pretrained_backbone: bool = True
+    # ── Architectural improvements (v3) ────────────────────────────────────
+    use_spatial_attention: bool = True
+    temporal_stride: int = 2
+    multi_scale_kernels: tuple[int, ...] = (3, 5, 7)
+    freeze_backbone_epochs: int = 0
 
     def to_dict(self) -> dict[str, object]:
         return asdict(self)
@@ -63,6 +71,8 @@ class MTCNetConfig:
             cleaned["cfmr_layers"] = tuple(cleaned["cfmr_layers"])
         if isinstance(cleaned.get("tcar_layers"), list):
             cleaned["tcar_layers"] = tuple(cleaned["tcar_layers"])
+        if isinstance(cleaned.get("multi_scale_kernels"), list):
+            cleaned["multi_scale_kernels"] = tuple(cleaned["multi_scale_kernels"])
         return cls(**cleaned)
 
 
@@ -234,20 +244,30 @@ class TCAR(nn.Module):
         kernel: torch.Tensor,
         raw_kernel_size: torch.Tensor,
     ) -> torch.Tensor:
-        """Apply a soft mixture of centered odd 1D kernels to ``[N, 1, L]``."""
+        """Vectorized soft 1D kernel mixture via a single conv call.
 
+        Builds a filter bank of shape ``[n_candidates, 1, max_kernel_size]``
+        using broadcast masking (no Python loop) then applies all filters in
+        one ``F.conv1d`` call, avoiding repeated kernel launches on the GPU.
+        """
         weights = F.softmax(
             -self.selection_temperature * (self.kernel_candidates - raw_kernel_size).abs(),
             dim=0,
-        )
+        )  # [n_candidates]
+
+        # Build filter bank without a Python loop.
+        # For candidate k, valid positions are those within half=k//2 of center.
         center = self.max_kernel_size // 2
-        output = x.new_zeros(x.shape)
-        for candidate, weight in zip(self.kernel_candidates.tolist(), weights):
-            kernel_size = int(candidate)
-            half = kernel_size // 2
-            sliced = kernel[center - half : center + half + 1].reshape(1, 1, kernel_size)
-            output = output + weight * F.conv1d(x, sliced, padding=half)
-        return output
+        positions = torch.arange(self.max_kernel_size, device=kernel.device)  # [max_k]
+        halves = (self.kernel_candidates.long() // 2)                         # [n_cand]
+        mask = (positions.unsqueeze(0) - center).abs() <= halves.unsqueeze(1) # [n_cand, max_k]
+        bank = (kernel * mask).unsqueeze(1)  # [n_candidates, 1, max_kernel_size]
+
+        # Single conv: x [N, 1, L] → out [N, n_candidates, L]
+        out = F.conv1d(x, bank, padding=center)
+
+        # Weighted sum over candidates → [N, 1, L]
+        return (out * weights.view(1, -1, 1)).sum(dim=1, keepdim=True)
 
     def _conv_along_channels(self, pooled: torch.Tensor, raw_kernel_size: torch.Tensor) -> torch.Tensor:
         batch, channels, time_steps = pooled.shape
@@ -316,6 +336,137 @@ class PositionalEncoding(nn.Module):
         if x.shape[1] > self.encoding.shape[1]:
             raise ValueError(f"sequence length {x.shape[1]} exceeds positional encoding limit")
         return self.dropout(x + self.encoding[:, : x.shape[1]].to(dtype=x.dtype))
+
+
+class DropPath(nn.Module):
+    """Stochastic Depth (Huang et al. 2016) — drop entire residual branches.
+
+    During training, each sample's residual path is zeroed with probability
+    ``drop_prob`` and rescaled by ``1 / (1 - drop_prob)`` otherwise.  At
+    inference time the module is an identity.  Linearly increasing
+    ``drop_prob`` across Transformer layers (0 → max) is the standard
+    schedule from DeiT and Swin Transformer.
+    """
+
+    def __init__(self, drop_prob: float = 0.0) -> None:
+        super().__init__()
+        self.drop_prob = drop_prob
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        if not self.training or self.drop_prob == 0.0:
+            return x
+        keep = 1.0 - self.drop_prob
+        shape = (x.shape[0],) + (1,) * (x.ndim - 1)
+        mask = (torch.rand(shape, dtype=x.dtype, device=x.device) + keep).floor_()
+        return x * mask / keep
+
+
+class SpatialAttentionPool(nn.Module):
+    """Learnable spatial attention pooling replacing global average pooling.
+
+    Instead of collapsing the 7×7 spatial grid with ``mean()``, this module
+    learns a per-frame attention map that weights spatial positions differently.
+    This preserves hand shape, hand position, and two-handed spatial
+    relationships — critical cues that mean pooling destroys.
+    """
+
+    def __init__(self, channels: int) -> None:
+        super().__init__()
+        self.attn_conv = nn.Sequential(
+            nn.Conv2d(channels, channels // 4, kernel_size=1),
+            nn.GELU(),
+            nn.Conv2d(channels // 4, 1, kernel_size=1),
+        )
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        """Pool ``[B, C, T, H, W]`` to ``[B, T, C]`` via spatial attention."""
+        B, C, T, H, W = x.shape
+        # Reshape to process all frames at once
+        frames = x.permute(0, 2, 1, 3, 4).reshape(B * T, C, H, W)
+        # Compute spatial attention weights: [B*T, 1, H, W]
+        attn = self.attn_conv(frames)
+        attn = attn.view(B * T, 1, H * W)
+        attn = F.softmax(attn, dim=-1)
+        # Weighted spatial pooling
+        flat = frames.view(B * T, C, H * W)      # [B*T, C, H*W]
+        pooled = (flat * attn).sum(dim=-1)         # [B*T, C]
+        return pooled.view(B, T, C)
+
+
+class TemporalStride(nn.Module):
+    """Temporal downsampling via strided depthwise-separable 1D convolution.
+
+    Reduces the frame-to-label ratio for CTC (e.g. 150→75 frames for 10
+    glosses: from 15:1 to 7.5:1), improving alignment quality.
+    """
+
+    def __init__(self, d_model: int, stride: int = 2) -> None:
+        super().__init__()
+        self.stride = stride
+        self.conv = nn.Sequential(
+            # Depthwise: temporal smoothing with stride
+            nn.Conv1d(d_model, d_model, kernel_size=3, stride=stride,
+                      padding=1, groups=d_model),
+            # Pointwise: channel mixing
+            nn.Conv1d(d_model, d_model, kernel_size=1),
+            nn.GELU(),
+        )
+        self.norm = nn.LayerNorm(d_model)
+
+    def forward(
+        self, x: torch.Tensor, lengths: torch.Tensor,
+    ) -> tuple[torch.Tensor, torch.Tensor]:
+        """Downsample ``[B, T, C]`` → ``[B, T', C]`` and update lengths."""
+        out = self.conv(x.transpose(1, 2)).transpose(1, 2)  # [B, T', C]
+        out = self.norm(out)
+        # Conv1d output length: floor((L + 2*pad - kernel) / stride) + 1
+        # With kernel=3, stride=2, pad=1: floor((L-1)/2) + 1 = ceil(L/2)
+        new_lengths = (lengths - 1) // self.stride + 1
+        return out, new_lengths
+
+
+class MultiScaleTemporalBlock(nn.Module):
+    """Multi-scale temporal convolution capturing motion at different speeds.
+
+    Uses depthwise-separable convolutions at multiple kernel sizes (e.g. 3, 5,
+    7) in parallel branches, then fuses them.  This replaces the single-scale
+    :class:`TemporalConvBlock` with a richer temporal representation that
+    captures both quick finger movements and slow arm gestures.
+    """
+
+    def __init__(
+        self,
+        channels: int,
+        kernels: tuple[int, ...] = (3, 5, 7),
+        dropout: float = 0.1,
+    ) -> None:
+        super().__init__()
+        self.branches = nn.ModuleList([
+            nn.Sequential(
+                # Depthwise temporal conv at this kernel size
+                nn.Conv1d(channels, channels, k, padding=k // 2, groups=channels),
+                nn.BatchNorm1d(channels),
+                nn.GELU(),
+                # Pointwise projection
+                nn.Conv1d(channels, channels, 1),
+                nn.Dropout(dropout),
+            )
+            for k in kernels
+        ])
+        self.fusion = nn.Sequential(
+            nn.Linear(channels * len(kernels), channels),
+            nn.GELU(),
+            nn.Dropout(dropout),
+        )
+        self.norm = nn.LayerNorm(channels)
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        residual = x
+        x_t = x.transpose(1, 2)  # [B, C, T]
+        branches = [branch(x_t).transpose(1, 2) for branch in self.branches]
+        concat = torch.cat(branches, dim=-1)  # [B, T, C*num_branches]
+        out = self.fusion(concat)              # [B, T, C]
+        return self.norm(residual + out)
 
 
 class TemporalConvBlock(nn.Module):
@@ -545,25 +696,55 @@ class MTCNet(nn.Module):
         self.config = config
         self.blank_idx = config.blank_idx
         self.features = MTCFeatureExtractor(config)
+
+        # ── Spatial pooling: attention-based (v3) or mean (legacy) ──────────
+        if config.use_spatial_attention:
+            self.spatial_pool = SpatialAttentionPool(512)
+        else:
+            self.spatial_pool = None
+
         self.input_projection = nn.Linear(512, config.d_model)
-        self.position = PositionalEncoding(config.d_model, dropout=config.dropout)
-        self.short_term = TemporalConvBlock(config.d_model, config.temporal_kernel, config.dropout)
+        self.feature_dropout = nn.Dropout(config.feature_dropout)
+
+        # ── Multi-scale temporal convolution (v3) ──────────────────────────
+        if config.multi_scale_kernels:
+            self.short_term = MultiScaleTemporalBlock(
+                config.d_model, config.multi_scale_kernels, config.dropout,
+            )
+        else:
+            self.short_term = TemporalConvBlock(
+                config.d_model, config.temporal_kernel, config.dropout,
+            )
+
         self.visual_classifier = nn.Linear(config.d_model, config.vocab_size + 1)
 
-        encoder_layer = nn.TransformerEncoderLayer(
-            d_model=config.d_model,
-            nhead=config.nhead,
-            dim_feedforward=config.dim_feedforward,
-            dropout=config.dropout,
-            activation="gelu",
-            batch_first=True,
-            norm_first=True,
-        )
-        self.transformer = nn.TransformerEncoder(
-            encoder_layer,
-            num_layers=config.num_transformer_layers,
-            enable_nested_tensor=False,
-        )
+        # ── Temporal stride reduction (v3) ─────────────────────────────────
+        if config.temporal_stride > 1:
+            self.temporal_ds = TemporalStride(config.d_model, stride=config.temporal_stride)
+        else:
+            self.temporal_ds = None
+
+        self.position = PositionalEncoding(config.d_model, dropout=config.dropout)
+
+        # ── Transformer encoder with stochastic depth (DropPath) ───────────
+        # Drop rate linearly increases from 0 to drop_path_rate across layers,
+        # following the standard DeiT/Swin schedule.
+        dpr = torch.linspace(0, config.drop_path_rate, config.num_transformer_layers).tolist()
+        self.transformer_layers = nn.ModuleList([
+            nn.TransformerEncoderLayer(
+                d_model=config.d_model,
+                nhead=config.nhead,
+                dim_feedforward=config.dim_feedforward,
+                dropout=config.dropout,
+                activation="gelu",
+                batch_first=True,
+                norm_first=True,
+            )
+            for _ in range(config.num_transformer_layers)
+        ])
+        self.drop_paths = nn.ModuleList([
+            DropPath(dpr[i]) for i in range(config.num_transformer_layers)
+        ])
         self.output_norm = nn.LayerNorm(config.d_model)
         self.classifier = nn.Linear(config.d_model, config.vocab_size + 1)
 
@@ -606,21 +787,44 @@ class MTCNet(nn.Module):
         else:
             lengths = lengths.to(device=video.device, dtype=torch.long)
 
-        features = self.features(video)
-        sequence = features.mean(dim=(-1, -2)).permute(0, 2, 1)
-        sequence = self.input_projection(sequence)
-        sequence = self.position(sequence)
+        features = self.features(video)  # [B, 512, T, H, W]
+
+        # ── Spatial pooling ────────────────────────────────────────────────
+        if self.spatial_pool is not None:
+            sequence = self.spatial_pool(features)       # [B, T, 512]
+        else:
+            sequence = features.mean(dim=(-1, -2)).permute(0, 2, 1)  # legacy
+
+        sequence = self.input_projection(sequence)       # [B, T, d_model]
+        sequence = self.feature_dropout(sequence)
         sequence = self.short_term(sequence)
+
         # Pre-Transformer auxiliary CTC head (visual encoding term).
+        # Computed at full temporal resolution before any stride.
         visual_logits = self.visual_classifier(sequence).transpose(0, 1).contiguous()
-        padding_mask = self._length_mask(lengths, time_steps)
-        sequence = self.transformer(sequence, src_key_padding_mask=padding_mask)
+        # Lengths for the visual encoding CTC loss (full resolution).
+        enc_lengths = lengths
+
+        # ── Temporal stride reduction ──────────────────────────────────────
+        if self.temporal_ds is not None:
+            sequence, lengths = self.temporal_ds(sequence, lengths)
+
+        sequence = self.position(sequence)
+        seq_len = sequence.shape[1]
+        padding_mask = self._length_mask(lengths, seq_len)
+
+        # Transformer encoder with stochastic depth
+        for layer, drop_path in zip(self.transformer_layers, self.drop_paths):
+            residual = sequence
+            sequence = layer(sequence, src_key_padding_mask=padding_mask)
+            sequence = residual + drop_path(sequence - residual)
         sequence = self.output_norm(sequence)
         logits = self.classifier(sequence).transpose(0, 1).contiguous()
 
         if return_linguistic:
-            # Soft gloss embeddings derived from visual CTC predictions.
-            gloss_emb = self.gloss_embedding(visual_logits)      # [B, T, d_model]
+            # Soft gloss embeddings derived from the *strided* alignment logits,
+            # so query/memory lengths match the Transformer output.
+            gloss_emb = self.gloss_embedding(logits)           # [B, T', d_model]
             # Cross-attend gloss queries against post-Transformer visual memory.
             ling_logits = self.linguistic_decoder(
                 gloss_emb,
@@ -629,11 +833,11 @@ class MTCNet(nn.Module):
                 memory_key_padding_mask=padding_mask,
             )
             if return_aux:
-                return logits, lengths, visual_logits, ling_logits
+                return logits, lengths, visual_logits, enc_lengths, ling_logits
             return logits, lengths, ling_logits
 
         if return_aux:
-            return logits, lengths, visual_logits
+            return logits, lengths, visual_logits, enc_lengths
         return logits, lengths
 
     def ctc_loss(
@@ -642,9 +846,10 @@ class MTCNet(nn.Module):
         targets: torch.Tensor,
         input_lengths: torch.Tensor,
         target_lengths: torch.Tensor,
+        label_smoothing: float = 0.0,
     ) -> torch.Tensor:
         log_probs = F.log_softmax(logits, dim=-1)
-        return F.ctc_loss(
+        ctc = F.ctc_loss(
             log_probs,
             targets,
             input_lengths.to(dtype=torch.long, device="cpu"),
@@ -652,6 +857,15 @@ class MTCNet(nn.Module):
             blank=self.blank_idx,
             zero_infinity=True,
         )
+        if label_smoothing > 0:
+            # Confidence penalty (Pereyra et al. 2017): penalize low-entropy
+            # (overconfident) predictions.  neg_entropy is always ≤ 0, so
+            # adding it effectively subtracts entropy from loss → optimizer
+            # prefers higher-entropy (less overfit) distributions.
+            probs = F.softmax(logits, dim=-1)
+            neg_entropy = (probs * log_probs).sum(dim=-1).mean()
+            ctc = ctc + label_smoothing * neg_entropy
+        return ctc
 
     def mtc_loss(
         self,
@@ -660,8 +874,9 @@ class MTCNet(nn.Module):
         targets: torch.Tensor,
         target_lengths: torch.Tensor,
         visual_encoding_weight: float = 1.0,
-        visual_alignment_weight: float = 5.0,
+        visual_alignment_weight: float = 1.0,
         linguistic_ctc_weight: float | None = None,
+        label_smoothing: float = 0.0,
     ) -> tuple[torch.Tensor, dict[str, torch.Tensor]]:
         """Three-term CTC objective combining visual and linguistic supervision.
 
@@ -686,12 +901,14 @@ class MTCNet(nn.Module):
         if linguistic_ctc_weight is None:
             linguistic_ctc_weight = self.config.linguistic_ctc_weight
 
-        alignment_logits, output_lengths, encoding_logits, linguistic_logits = self(
+        alignment_logits, align_lengths, encoding_logits, enc_lengths, linguistic_logits = self(
             video, lengths, return_aux=True, return_linguistic=True
         )
-        encoding_loss = self.ctc_loss(encoding_logits, targets, output_lengths, target_lengths)
-        alignment_loss = self.ctc_loss(alignment_logits, targets, output_lengths, target_lengths)
-        linguistic_loss = self.ctc_loss(linguistic_logits, targets, output_lengths, target_lengths)
+        # Encoding CTC uses full-resolution lengths (before temporal stride).
+        encoding_loss = self.ctc_loss(encoding_logits, targets, enc_lengths, target_lengths, label_smoothing=label_smoothing)
+        # Alignment and linguistic CTC use strided lengths.
+        alignment_loss = self.ctc_loss(alignment_logits, targets, align_lengths, target_lengths, label_smoothing=label_smoothing)
+        linguistic_loss = self.ctc_loss(linguistic_logits, targets, align_lengths, target_lengths, label_smoothing=label_smoothing)
         total = (
             visual_encoding_weight * encoding_loss
             + visual_alignment_weight * alignment_loss
@@ -729,12 +946,12 @@ class MTCNet(nn.Module):
                 + 0.5 * F.log_softmax(ling_logits, dim=-1)
             )
             if beam_width == 1:
-                return greedy_decode(combined, output_lengths, blank=self.blank_idx)
-            return beam_search_decode(combined, output_lengths, blank=self.blank_idx, beam_width=beam_width)
+                return greedy_decode(combined.cpu(), output_lengths.cpu(), blank=self.blank_idx)
+            return beam_search_decode(combined.cpu(), output_lengths.cpu(), blank=self.blank_idx, beam_width=beam_width)
         logits, output_lengths = self(video, lengths)
         if beam_width == 1:
-            return greedy_decode(logits, output_lengths, blank=self.blank_idx)
-        return beam_search_decode(logits, output_lengths, blank=self.blank_idx, beam_width=beam_width)
+            return greedy_decode(logits.cpu(), output_lengths.cpu(), blank=self.blank_idx)
+        return beam_search_decode(logits.cpu(), output_lengths.cpu(), blank=self.blank_idx, beam_width=beam_width)
 
 
 def count_parameters(module: nn.Module) -> int:

@@ -1,0 +1,29 @@
+[2026-06-16 10:52:52] Log file: /home/pranjal/Downloads/MTCN-ADDED/logs/mtcnet_full_train_resumed.log
+[2026-06-16 10:52:52] ========================================================================
+[2026-06-16 10:52:52] MTCNet Training Start
+[2026-06-16 10:52:52] ========================================================================
+[2026-06-16 10:52:52] Device       : cuda:0
+[2026-06-16 10:52:52] Log file: /home/pranjal/Downloads/MTCN-ADDED/logs/mtcnet_full_train_resumed.log
+[2026-06-16 10:52:52] ========================================================================
+[2026-06-16 10:52:52] MTCNet Training Start
+[2026-06-16 10:52:52] ========================================================================
+[2026-06-16 10:52:52] Device       : cuda:0
+Traceback (most recent call last):
+  File "/home/pranjal/Downloads/MTCN-ADDED/main.py", line 789, in <module>
+    main()
+    ~~~~^^
+  File "/home/pranjal/Downloads/MTCN-ADDED/main.py", line 785, in main
+    args.func(args)
+    ~~~~~~~~~^^^^^^
+  File "/home/pranjal/Downloads/MTCN-ADDED/main.py", line 268, in run_train
+    gpu_name = torch.cuda.get_device_name(device)
+  File "/home/pranjal/anaconda3/lib/python3.13/site-packages/torch/cuda/__init__.py", line 666, in get_device_name
+    return get_device_properties(device).name
+           ~~~~~~~~~~~~~~~~~~~~~^^^^^^^^
+  File "/home/pranjal/anaconda3/lib/python3.13/site-packages/torch/cuda/__init__.py", line 699, in get_device_properties
+    _lazy_init()  # will define _get_device_properties
+    ~~~~~~~~~~^^
+  File "/home/pranjal/anaconda3/lib/python3.13/site-packages/torch/cuda/__init__.py", line 491, in _lazy_init
+    torch._C._cuda_init()
+    ~~~~~~~~~~~~~~~~~~~^^
+RuntimeError: The NVIDIA driver on your system is too old (found version 12020). Please update your GPU driver by downloading and installing a new version from the URL: http://www.nvidia.com/Download/index.aspx Alternatively, go to: https://pytorch.org to install a PyTorch version that has been compiled with your version of the CUDA driver.
